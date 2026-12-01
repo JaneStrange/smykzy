@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget 白卡：16dp 圆角 ≈ 澎湃OS 1080p 下 46px 的系统统一裁切半径（38dp 会与系统裁切叠成双层圆角） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/w_card" />
+    <corners android:radius="16dp" />
+</shape>

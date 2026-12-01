@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4×2（澎湃OS 规范版）：尺寸按小米小部件像素表（1080p 4×2 = 950~964px ≈ 316~321dp，
+     这里留出 4×6 / 5×6 两种桌面布局的下限），系统统一裁切圆角 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="300dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_next_class_medium"
+    android:previewLayout="@layout/widget_next_class_medium"
+    android:previewImage="@drawable/widget_preview_4x2"
+    android:description="@string/widget_4x2_description" />

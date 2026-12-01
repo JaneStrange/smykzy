@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2×2（澎湃OS 规范版）：尺寸按小米小部件像素表（1080p 2×2 = 342~456px ≈ 114~152dp），
+     系统统一裁切圆角，内容留在 40px 安全区内；previewLayout 供小部件中心实时预览 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_next_class_small"
+    android:previewLayout="@layout/widget_next_class_small"
+    android:previewImage="@drawable/widget_preview_2x2"
+    android:description="@string/widget_2x2_description" />

@@ -154,7 +154,7 @@ fun ProfileScreen(
                 }
                 ProfilePage.TEACHING_SYNC -> {
                     SettingsSection {
-                        SettingsValue("同步账号", maskAccount(s.account)); SettingsValue("数据来源", "新版正方教务系统")
+                        SettingsValue("同步账号", maskAccount(s.account)); SettingsValue("数据来源", "正方教务系统")
                         SettingsItem("教务系统地址", Icons.Outlined.Language, value = hostOf(s.baseUrl)) { editor = "url" }
                     }
                     SettingsHint("同步使用已有教务账户和课表引擎，自动更新频率由现有后台任务管理。")

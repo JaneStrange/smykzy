@@ -16,7 +16,7 @@ from school_sdk import SchoolClient
 from school_sdk.config import URL_ENDPOINT
 
 
-# 三明医学科技职业学院 · 教学管理信息服务平台（新版正方 /jwglxt，HTTP + 8003 端口）
+# 三明医学科技职业学院 · 教学管理信息服务平台（正方 /jwglxt，HTTP + 8003 端口）
 HOST = "smykzy.cn"
 PORT = 8003
 USE_SSL = False

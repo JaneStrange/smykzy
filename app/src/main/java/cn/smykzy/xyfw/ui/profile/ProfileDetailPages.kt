@@ -89,7 +89,7 @@ internal fun AboutPage(
         },
     )
     SettingsSection { SettingsItem("开源许可", Icons.Outlined.Description, onClick = openLicenses) }
-    SettingsHint("课表数据来自新版正方教务系统。教务凭据仅保存在本机，课表同步直连学校。")
+    SettingsHint("课表数据来自正方教务系统。教务凭据仅保存在本机，课表同步直连学校。")
 }
 
 @Composable

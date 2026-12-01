@@ -68,14 +68,15 @@ function Save-Icon {
 $sizes = [ordered]@{ "mdpi" = 48; "hdpi" = 72; "xhdpi" = 96; "xxhdpi" = 144; "xxxhdpi" = 192 }
 foreach ($k in $sizes.Keys) {
     $s = $sizes[$k]
-    Save-Icon $s 0.52 "square" $bgColor (Join-Path $res "mipmap-$k\ic_launcher.png")
-    Save-Icon $s 0.50 "circle" $bgColor (Join-Path $res "mipmap-$k\ic_launcher_round.png")
+    Save-Icon $s 0.42 "square" $bgColor (Join-Path $res "mipmap-$k\ic_launcher.png")
+    Save-Icon $s 0.40 "circle" $bgColor (Join-Path $res "mipmap-$k\ic_launcher_round.png")
 }
 
 # 商店图与启动器预览图
-Save-Icon 512 0.52 "square" $bgColor (Join-Path $res "drawable-nodpi\ic_launcher_playstore.png")
-Save-Icon 432 0.52 "square" $bgColor (Join-Path $res "drawable-nodpi\ic_launcher_preview.png")
+Save-Icon 512 0.42 "square" $bgColor (Join-Path $res "drawable-nodpi\ic_launcher_playstore.png")
+Save-Icon 432 0.42 "square" $bgColor (Join-Path $res "drawable-nodpi\ic_launcher_preview.png")
 
 $img.Dispose()
 $badge.Dispose()
 "done"
+

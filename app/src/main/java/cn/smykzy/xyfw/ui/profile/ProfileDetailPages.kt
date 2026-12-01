@@ -73,7 +73,7 @@ internal fun AboutPage(
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Image(painterResource(R.drawable.ic_launcher_foreground), "课程表图标", Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(BrandGreenSoft))
+        Image(painterResource(R.drawable.ic_app_logo), "三明医科院图标", Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(BrandGreenSoft))
         Text("三明医科院", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = InkDark)
         Text("版本 ${BuildConfig.VERSION_NAME}", color = InkGray, fontSize = 13.sp)
     }

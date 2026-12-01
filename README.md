@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/icon-about.png" alt="三明医科院图标" width="96">
+  <img src="app/src/main/assets/course_schedule_icon_simple.svg" alt="三明医科院图标" width="96">
 </p>
 
 <h1 align="center">三明医科院</h1>
 
 <p align="center"><strong>课表、通知、一卡通，一个 App 搞定。</strong></p>
 
-<p align="center">最新版本 <strong>1.2.6</strong>（versionCode 17） · <a href="https://github.com/JaneStrange/smykzy/releases/latest">下载 APK</a> · <a href="https://github.com/JaneStrange/smykzy/releases">全部版本</a></p>
+<p align="center">最新版本 <strong>1.2.7</strong>（versionCode 18） · <a href="https://github.com/JaneStrange/smykzy/releases/latest">下载 APK</a> · <a href="https://github.com/JaneStrange/smykzy/releases">全部版本</a></p>
 
 三明医科院是三明医学科技职业学院学生的校园服务客户端，可以查看与自动同步课程表、汇总学习通通知与待办、给课程记笔记，并提供易校园（校园卡）、校趣多（校园网）、驿点餐（食堂点餐）等第三方服务的统一入口。
 
@@ -109,11 +109,9 @@
 
 应用内「服务 → 桌面 → 下一节课小组件」提供引导卡片，展示两种尺寸的真实预览与手动添加路径；小米 / 澎湃 OS 的入口在「添加小部件 → 安卓小部件 → 三明医科院」分组。
 
-| 即将上课 | 正在上课 | 今天无课 |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/widget-soon.png" width="240" alt="两种尺寸组件的上课倒计时"> | <img src="docs/screenshots/widget-active.png" width="240" alt="两种尺寸组件的上课剩余时间"> | <img src="docs/screenshots/widget-idle.png" width="240" alt="无课状态与明日课程概览"> |
-
-[查看组件的完整状态示例](docs/screenshots/widget-states.png)。
+| 2×2「下一节课」 | 应用内添加引导 |
+| :---: | :---: |
+| <img src="docs/screenshots/widget-soon.png" width="240" alt="2×2 组件显示即将上课的倒计时与教室"> | <img src="docs/screenshots/widget-active.png" width="240" alt="服务页引导弹窗，展示两种尺寸的真实预览"> |
 
 ## 检查更新
 
@@ -181,7 +179,7 @@ Copy-Item .\keystore.properties.example .\keystore.properties
 
 正式发布版使用 `timetable-release.jks`（别名 `smykzy`，RSA 2048，SHA-256 `25ded1539de0af16d0fb102076750d8d6adc15ff1b649d9fb5776362ead10f3d`），证书 DN 为 `CN=JaneStrange, OU=Android, O=smykzy, L=Sanming, ST=Fujian, C=CN`。密钥库与 `keystore.properties` 均不入库（已在 `.gitignore` 中），自行构建请使用自己的密钥签名。
 
-Release 构建开启 R8 混淆与资源压缩，仅包含 `arm64-v8a`，1.2.6 产物约 26.2 MB。正式签名与此前的调试签名不兼容，从调试包切换必须卸载重装。
+Release 构建开启 R8 混淆与资源压缩，仅包含 `arm64-v8a`，1.2.7 产物约 26.2 MB。正式签名与此前的调试签名不兼容，从调试包切换必须卸载重装。
 
 ### 测试
 

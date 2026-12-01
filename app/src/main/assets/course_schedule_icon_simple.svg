@@ -1,23 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- 与「关于」页及启动图标统一：浅灰蓝底板 BrandGreenSoft #E8EDF4 + 深蓝图形 BrandGreen #174B8E -->
-  <rect width="1024" height="1024" rx="180" fill="#E8EDF4"/>
+  <!-- 与启动图标统一：白色底板 + 深蓝图形 BrandGreen #174B8E -->
+  <rect width="1024" height="1024" rx="180" fill="#FFFFFF"/>
 
-  <!-- Simplified school dome -->
+  <!-- 与启动图标统一：白色底板 + 深蓝图形 BrandGreen #174B8E -->
   <path fill="#174B8E" d="M432 300c0-62 36-108 80-108s80 46 80 108H432Z"/>
   <rect x="496" y="126" width="32" height="82" rx="16" fill="#174B8E"/>
   <rect x="452" y="294" width="120" height="24" rx="12" fill="#174B8E"/>
 
-  <!-- School facade -->
+  <!-- 与启动图标统一：白色底板 + 深蓝图形 BrandGreen #174B8E -->
   <path fill="#174B8E" d="M410 318h204v132H410z"/>
-  <path fill="#E8EDF4" d="M442 380c0-18 12-32 28-32s28 14 28 32v42h-56v-42Zm84 0c0-18 12-32 28-32s28 14 28 32v42h-56v-42Z"/>
+  <path fill="#FFFFFF" d="M442 380c0-18 12-32 28-32s28 14 28 32v42h-56v-42Zm84 0c0-18 12-32 28-32s28 14 28 32v42h-56v-42Z"/>
 
-  <!-- Calendar -->
+  <!-- 与启动图标统一：白色底板 + 深蓝图形 BrandGreen #174B8E -->
   <rect x="210" y="430" width="604" height="440" rx="52" fill="#174B8E"/>
   <rect x="278" y="402" width="48" height="92" rx="24" fill="#174B8E"/>
   <rect x="698" y="402" width="48" height="92" rx="24" fill="#174B8E"/>
 
-  <!-- Minimal schedule blocks -->
-  <rect x="280" y="560" width="170" height="64" rx="20" fill="#E8EDF4"/>
-  <rect x="574" y="650" width="170" height="64" rx="20" fill="#E8EDF4"/>
-  <rect x="405" y="750" width="170" height="64" rx="20" fill="#E8EDF4"/>
+  <!-- 与启动图标统一：白色底板 + 深蓝图形 BrandGreen #174B8E -->
+  <rect x="280" y="560" width="170" height="64" rx="20" fill="#FFFFFF"/>
+  <rect x="574" y="650" width="170" height="64" rx="20" fill="#FFFFFF"/>
+  <rect x="405" y="750" width="170" height="64" rx="20" fill="#FFFFFF"/>
 </svg>
+
+

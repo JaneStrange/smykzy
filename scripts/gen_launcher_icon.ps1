@@ -4,7 +4,7 @@ Add-Type -AssemblyName System.Drawing
 
 $res = Join-Path (Split-Path $PSScriptRoot -Parent) "app\src\main\res"
 $srcLogo = Join-Path $res "drawable-nodpi\ic_app_logo.png"
-$bgColor = [System.Drawing.Color]::FromArgb(255, 0xE8, 0xED, 0xF4)
+$bgColor = [System.Drawing.Color]::White
 $white = [System.Drawing.Color]::White
 
 $img = [System.Drawing.Bitmap]::FromFile($srcLogo)
@@ -68,13 +68,13 @@ function Save-Icon {
 $sizes = [ordered]@{ "mdpi" = 48; "hdpi" = 72; "xhdpi" = 96; "xxhdpi" = 144; "xxxhdpi" = 192 }
 foreach ($k in $sizes.Keys) {
     $s = $sizes[$k]
-    Save-Icon $s 0.66 "square" $bgColor (Join-Path $res "mipmap-$k\ic_launcher.png")
-    Save-Icon $s 0.62 "circle" $bgColor (Join-Path $res "mipmap-$k\ic_launcher_round.png")
+    Save-Icon $s 0.52 "square" $bgColor (Join-Path $res "mipmap-$k\ic_launcher.png")
+    Save-Icon $s 0.50 "circle" $bgColor (Join-Path $res "mipmap-$k\ic_launcher_round.png")
 }
 
 # 商店图与启动器预览图
-Save-Icon 512 0.66 "square" $bgColor (Join-Path $res "drawable-nodpi\ic_launcher_playstore.png")
-Save-Icon 432 0.66 "square" $bgColor (Join-Path $res "drawable-nodpi\ic_launcher_preview.png")
+Save-Icon 512 0.52 "square" $bgColor (Join-Path $res "drawable-nodpi\ic_launcher_playstore.png")
+Save-Icon 432 0.52 "square" $bgColor (Join-Path $res "drawable-nodpi\ic_launcher_preview.png")
 
 $img.Dispose()
 $badge.Dispose()

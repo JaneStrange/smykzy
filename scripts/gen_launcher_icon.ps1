@@ -1,16 +1,19 @@
+# 生成启动图标与商店图：统一使用与「关于」页一致的浅灰蓝底板（BrandGreenSoft #E8EDF4）
+# 徽标源：app/src/main/res/drawable-nodpi/ic_app_logo.png（透明底校徽）
 Add-Type -AssemblyName System.Drawing
 
-$src = "C:\Users\MINISFORUM\Desktop\校徽.jpg"
-$res = "C:\Users\MINISFORUM\Desktop\youwu-main\app\src\main\res"
-$img = [System.Drawing.Bitmap]::FromFile($src)
+$res = Join-Path (Split-Path $PSScriptRoot -Parent) "app\src\main\res"
+$srcLogo = Join-Path $res "drawable-nodpi\ic_app_logo.png"
+$bgColor = [System.Drawing.Color]::FromArgb(255, 0xE8, 0xED, 0xF4)
+$white = [System.Drawing.Color]::White
 
-# 1) 找到徽标非白区域的包围盒
+$img = [System.Drawing.Bitmap]::FromFile($srcLogo)
+
+# 1) 取徽标非透明包围盒
 $minX = $img.Width; $minY = $img.Height; $maxX = -1; $maxY = -1
-$step = 2
-for ($y = 0; $y -lt $img.Height; $y += $step) {
-    for ($x = 0; $x -lt $img.Width; $x += $step) {
-        $c = $img.GetPixel($x, $y)
-        if ($c.R -lt 245 -or $c.G -lt 245 -or $c.B -lt 245) {
+for ($y = 0; $y -lt $img.Height; $y++) {
+    for ($x = 0; $x -lt $img.Width; $x++) {
+        if ($img.GetPixel($x, $y).A -gt 12) {
             if ($x -lt $minX) { $minX = $x }
             if ($x -gt $maxX) { $maxX = $x }
             if ($y -lt $minY) { $minY = $y }
@@ -18,8 +21,6 @@ for ($y = 0; $y -lt $img.Height; $y += $step) {
         }
     }
 }
-"bbox: $minX,$minY -> $maxX,$maxY"
-
 $bw = $maxX - $minX + 1
 $bh = $maxY - $minY + 1
 $side = [Math]::Max($bw, $bh)
@@ -28,63 +29,52 @@ $cy = $minY + $bh / 2.0
 $cropX = [int]($cx - $side / 2.0)
 $cropY = [int]($cy - $side / 2.0)
 
-# 2) 裁成正方形并做圆形蒙版（徽标本身是圆形，方形留白要去掉）
 $badge = New-Object System.Drawing.Bitmap($side, $side, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-$g = [System.Drawing.Graphics]::FromImage($badge)
-$g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-$g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-$g.Clear([System.Drawing.Color]::Transparent)
-$path = New-Object System.Drawing.Drawing2D.GraphicsPath
-$path.AddEllipse(1.5, 1.5, $side - 3, $side - 3)
-$g.SetClip($path)
-$destRect = New-Object System.Drawing.Rectangle(0, 0, $side, $side)
+$bg = [System.Drawing.Graphics]::FromImage($badge)
+$bg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+$bg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+$bg.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+$bg.Clear([System.Drawing.Color]::Transparent)
 $srcRect = New-Object System.Drawing.Rectangle($cropX, $cropY, $side, $side)
-$g.DrawImage($img, $destRect, $srcRect, [System.Drawing.GraphicsUnit]::Pixel)
-$g.Dispose()
+$dstRect = New-Object System.Drawing.Rectangle(0, 0, $side, $side)
+$bg.DrawImage($img, $dstRect, $srcRect, [System.Drawing.GraphicsUnit]::Pixel)
+$bg.Dispose()
 
-function Save-Scaled {
-    param($canvasW, $canvasH, $badgeScale, $bgColor, $round, $outPath)
-    $bmp = New-Object System.Drawing.Bitmap($canvasW, $canvasH, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-    $gg = [System.Drawing.Graphics]::FromImage($bmp)
-    $gg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $gg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-    $gg.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-    $gg.Clear([System.Drawing.Color]::Transparent)
-    if ($bgColor) {
-        $brush = New-Object System.Drawing.SolidBrush($bgColor)
-        if ($round) { $gg.FillEllipse($brush, 0, 0, $canvasW - 1, $canvasH - 1) }
-        else { $gg.FillRectangle($brush, 0, 0, $canvasW, $canvasH) }
-        $brush.Dispose()
-    }
-    $d = [int]($canvasW * $badgeScale)
-    $ox = [int](($canvasW - $d) / 2)
-    $oy = [int](($canvasH - $d) / 2)
-    $gg.DrawImage($badge, $ox, $oy, $d, $d)
-    $gg.Dispose()
-    $dir = Split-Path $outPath
+function Save-Icon {
+    param([int]$size, [double]$scale, [string]$shape, [System.Drawing.Color]$fill, [string]$outPath)
+    $bmp = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $g.Clear([System.Drawing.Color]::Transparent)
+    $brush = New-Object System.Drawing.SolidBrush($fill)
+    if ($shape -eq "circle") { $g.FillEllipse($brush, 0, 0, $size - 1, $size - 1) }
+    else { $g.FillRectangle($brush, 0, 0, $size, $size) }
+    $brush.Dispose()
+    $d = [int]($size * $scale)
+    $ox = [int](($size - $d) / 2)
+    $oy = [int](($size - $d) / 2)
+    $g.DrawImage($badge, $ox, $oy, $d, $d)
+    $g.Dispose()
+    $dir = Split-Path $outPath -Parent
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
     $bmp.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)
     $bmp.Dispose()
     "saved $outPath"
 }
 
-$white = [System.Drawing.Color]::White
-
-# 自适应图标前景（108dp 画布，徽标占约 69%，落在系统安全区里）
-Save-Scaled 432 432 0.69 $null $false "$res\drawable-nodpi\ic_launcher_foreground.png"
-# 应用内 logo（欢迎页）
-Save-Scaled 256 256 0.98 $null $false "$res\drawable-nodpi\ic_app_logo.png"
-# Google Play 512 图
-Save-Scaled 512 512 0.78 $white $false "$res\drawable-nodpi\ic_launcher_playstore.png"
-
-# 传统启动图标（Android 7.x 及部分桌面直接使用）
-$sizes = @{ "mdpi" = 48; "hdpi" = 72; "xhdpi" = 96; "xxhdpi" = 144; "xxxhdpi" = 192 }
+# 传统启动图标（方形 / 圆形），底板与关于页一致
+$sizes = [ordered]@{ "mdpi" = 48; "hdpi" = 72; "xhdpi" = 96; "xxhdpi" = 144; "xxxhdpi" = 192 }
 foreach ($k in $sizes.Keys) {
     $s = $sizes[$k]
-    Save-Scaled $s $s 0.78 $white $false "$res\mipmap-$k\ic_launcher.png"
-    Save-Scaled $s $s 0.88 $white $true  "$res\mipmap-$k\ic_launcher_round.png"
+    Save-Icon $s 0.66 "square" $bgColor (Join-Path $res "mipmap-$k\ic_launcher.png")
+    Save-Icon $s 0.62 "circle" $bgColor (Join-Path $res "mipmap-$k\ic_launcher_round.png")
 }
+
+# 商店图与启动器预览图
+Save-Icon 512 0.66 "square" $bgColor (Join-Path $res "drawable-nodpi\ic_launcher_playstore.png")
+Save-Icon 432 0.66 "square" $bgColor (Join-Path $res "drawable-nodpi\ic_launcher_preview.png")
 
 $img.Dispose()
 $badge.Dispose()

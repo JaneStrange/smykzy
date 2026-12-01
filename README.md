@@ -25,9 +25,9 @@
 - **桌面组件**：2×2「下一节课」与 4×2「下一节课 · 今日概览」，按上课、课间、结课、无课切换显示，适配澎湃 OS 等系统的标准 AppWidget 尺寸。
 - **检查更新**：读取本仓库 GitHub Releases 的最新版本与更新说明，内置镜像兜底，可直接下载安装包。
 
-| 深色课程表 | 课程洞察 |
+| 我的 | 关于 |
 | :---: | :---: |
-| <img src="docs/screenshots/schedule-dark.png" width="240" alt="深色模式下的课程表"> | <img src="docs/screenshots/stats.png" width="240" alt="课程负荷与学费统计"> |
+| <img src="docs/screenshots/profile.png" width="240" alt="我的页面：课程与同步、校园服务、其他设置"> | <img src="docs/screenshots/about.png" width="240" alt="关于页：与桌面图标同款浅底校徽、版本号与检查更新"> |
 
 ## 使用
 
@@ -73,10 +73,6 @@
 - **后台提醒**：默认每 30 分钟检查一次新通知，首次登录只建立基线，不会为历史未读批量推送。
 - **本地已读**：「全部已读」与归档只覆盖本机显示，不回写学习通服务端。
 
-| 待办 | 课表异动 | 通知原文 |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/notice-center.png" width="240" alt="按作业归并后的待办列表与倒计时"> | <img src="docs/screenshots/notice-change.png" width="240" alt="调课公告的原定与新安排对比"> | <img src="docs/screenshots/notice-raw.png" width="240" alt="可按分类筛选与搜索的通知原文列表"> |
-
 ### 课程笔记
 
 在课程表点任意一门课进入课程详情，即可在下方「课程笔记」里记作业、课堂笔记与考点。
@@ -85,10 +81,6 @@
 - **文字与图片**：可以写正文，也可以从相册插图；图片会复制到应用私有目录。
 - **查看与编辑分离**：点列表项先进入只读查看页，需要修改时再点编辑。
 - **提醒**：可选「今晚 20:00」「明天 8:00」等快捷时间，也可自定义；到点发系统通知，点通知直接回到该课程详情。
-
-| 课程详情与笔记 | 笔记编辑 | 自定义提醒 |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/course-detail.png" width="240" alt="课程详情页与课程笔记入口"> | <img src="docs/screenshots/course-notes.png" width="240" alt="按作业、笔记、考点分类的笔记编辑页"> | <img src="docs/screenshots/note-remind.png" width="240" alt="自定义提醒日期与时间选择"> |
 
 ### 手动添加课程
 
@@ -104,12 +96,6 @@
 长按桌面空白处，在系统组件列表中找到三明医科院，添加「下一节课」或「下一节课 · 今日概览」。组件读取本地课表，点击课程可进入应用查看详情。
 
 应用内「服务 → 桌面 → 下一节课小组件」提供引导卡片，展示两种尺寸的真实预览与手动添加路径；小米 / 澎湃 OS 的入口在「添加小部件 → 安卓小部件 → 三明医科院」分组。
-
-| 即将上课 | 正在上课 | 今天无课 |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/widget-soon.png" width="240" alt="两种尺寸组件的上课倒计时"> | <img src="docs/screenshots/widget-active.png" width="240" alt="两种尺寸组件的上课剩余时间"> | <img src="docs/screenshots/widget-idle.png" width="240" alt="无课状态与明日课程概览"> |
-
-[查看组件的完整状态示例](docs/screenshots/widget-states.png)。
 
 ## 检查更新
 

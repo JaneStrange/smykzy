@@ -6,6 +6,8 @@
 
 <p align="center"><strong>课表、通知、一卡通，一个 App 搞定。</strong></p>
 
+<p align="center">最新版本 <strong>1.2.6</strong>（versionCode 17） · <a href="https://github.com/JaneStrange/smykzy/releases/latest">下载 APK</a> · <a href="https://github.com/JaneStrange/smykzy/releases">全部版本</a></p>
+
 三明医科院是三明医学科技职业学院学生的校园服务客户端，可以查看与自动同步课程表、汇总学习通通知与待办、给课程记笔记，并提供易校园（校园卡）、校趣多（校园网）、驿点餐（食堂点餐）等第三方服务的统一入口。
 
 | 课程 | 校园服务 |
@@ -18,9 +20,10 @@
 - **学习通通知中心**：登录后抓取作业、签到与课程公告，归并成待办、课表异动与通知原文三页，支持后台提醒、搜索与归档。
 - **课程笔记**：在课程详情里记作业、课堂笔记与考点，支持图片和定时提醒。
 - **手动添加课程**：直接在课表网格上点选与拖拽排课。
-- **校园服务**：易校园（校园卡余额、充值、缴费）、校趣多（校园网套餐与流量）、驿点餐（食堂包厢团餐）的统一入口，账号由各服务自己管理。
+- **校园服务**：易校园（校园卡余额、充值、缴费）、校趣多（校园网套餐与流量）、驿点餐（食堂点餐二维码）的统一入口，账号由各服务自己管理。
 - **课程洞察**：按时段、早晚课与学费口径统计本学期负荷。
 - **桌面组件**：2×2「下一节课」与 4×2「下一节课 · 今日概览」，按上课、课间、结课、无课切换显示，适配澎湃 OS 等系统的标准 AppWidget 尺寸。
+- **检查更新**：读取本仓库 GitHub Releases 的最新版本与更新说明，内置镜像兜底，可直接下载安装包。
 
 | 深色课程表 | 课程洞察 |
 | :---: | :---: |
@@ -55,7 +58,7 @@
 | --- | --- | --- |
 | 易校园 | 正元智慧 / 云马智慧 | 校园卡余额、充值、消费明细，学费与水电缴费；站内可登录查余额，充值与缴费仍拉起原生 App |
 | 校趣多 | 卓智网络 | 校园网套餐、剩余流量、上网密码与报修；主体是微信 / 支付宝小程序，也可打开卓智智慧校园门户 |
-| 驿点餐 | 新大陆国通星驿（星驿付） | 食堂档口与包厢团餐点餐、扫码买单；只有微信小程序，点击拉起微信 |
+| 驿点餐 | 新大陆国通星驿（星驿付） | 食堂档口与包厢团餐点餐、扫码买单；应用内展示门店二维码（`yhk.postar.cn?businessId=3000000203`），微信扫码直达「三明市沙县区职教园第二食堂」，也可保存二维码到相册 |
 
 易校园的网关是 `https://compus.xiaofubao.com`（App 内置的 app.yunmazhihui.com 已停用），登录密码算法为 `base64(RSA/PKCS1(md5hex(密码)))`，取公钥与登录必须用同一个 `deviceId`。密码登录本身不需要验证码（验证码只属于「验证码登录」入口）。查明的真正卡点是**单设备在线**：账号同一时刻只认一台设备，官方 App 登录期间，任何第三方 deviceId 发起的密码登录都会被拒（`205 设备变更`）；官方 App 退出登录后，同一个密码可立即登录成功并拿到 token 与完整档案。但由于 `/compus/**` 业务接口另有设备/签名级鉴权（登录 token 在 `/login/*` 有效、在 `/compus/*` 一律 `204 登录已过期`），站内余额在普通权限下仍取不到，页面按 205 给出退登提示并提供「打开易校园查看余额」。校趣多需要微信 code 换 token，驿点餐只有小程序，两者都只做入口。
 
@@ -100,11 +103,19 @@
 
 长按桌面空白处，在系统组件列表中找到三明医科院，添加「下一节课」或「下一节课 · 今日概览」。组件读取本地课表，点击课程可进入应用查看详情。
 
+应用内「服务 → 桌面 → 下一节课小组件」提供引导卡片，展示两种尺寸的真实预览与手动添加路径；小米 / 澎湃 OS 的入口在「添加小部件 → 安卓小部件 → 三明医科院」分组。
+
 | 即将上课 | 正在上课 | 今天无课 |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/widget-soon.png" width="240" alt="两种尺寸组件的上课倒计时"> | <img src="docs/screenshots/widget-active.png" width="240" alt="两种尺寸组件的上课剩余时间"> | <img src="docs/screenshots/widget-idle.png" width="240" alt="无课状态与明日课程概览"> |
 
 [查看组件的完整状态示例](docs/screenshots/widget-states.png)。
+
+## 检查更新
+
+「我的 → 关于 → 检查更新」调用 GitHub Releases API（`https://api.github.com/repos/JaneStrange/smykzy/releases/latest`）读取 `tag_name`、`body`、`html_url` 与 APK 资产地址，与本地 `versionName` 比较后提示升级。仓库地址由 `app/build.gradle.kts` 的 `UPDATE_REPO_OWNER` / `UPDATE_REPO_NAME` 注入 `BuildConfig`，换仓库只改这两个字段。
+
+网络受限时依次尝试 `api.github.com`、`api.kkgithub.com`、`gh-proxy.com` 三个入口，首个成功即返回；仓库尚未发布版本时单独提示「还没有发布过版本（或仓库未公开）」，不再误报网络故障。
 
 ## 从源码构建
 
@@ -163,6 +174,10 @@ Copy-Item .\keystore.properties.example .\keystore.properties
 ```
 
 输出位于 `app/build/outputs/apk/release/`。未配置有效密钥库时生成未签名 APK。
+
+正式发布版使用 `timetable-release.jks`（别名 `smykzy`，RSA 2048，SHA-256 `25ded1539de0af16d0fb102076750d8d6adc15ff1b649d9fb5776362ead10f3d`），证书 DN 为 `CN=JaneStrange, OU=Android, O=smykzy, L=Sanming, ST=Fujian, C=CN`。密钥库与 `keystore.properties` 均不入库（已在 `.gitignore` 中），自行构建请使用自己的密钥签名。
+
+Release 构建开启 R8 混淆与资源压缩，仅包含 `arm64-v8a`，1.2.6 产物约 26.2 MB。正式签名与此前的调试签名不兼容，从调试包切换必须卸载重装。
 
 ### 测试
 

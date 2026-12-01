@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/src/main/assets/course_schedule_icon_simple.svg" alt="三明医科院图标" width="96">
+  <img src="docs/icon-about.png" alt="三明医科院图标" width="96">
 </p>
 
 <h1 align="center">三明医科院</h1>

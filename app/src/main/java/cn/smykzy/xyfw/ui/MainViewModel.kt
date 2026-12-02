@@ -387,7 +387,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             imported.fold(
-                onSuccess = { schedule ->
+                onSuccess = { fileSchedule ->
+                    // 文件不带学生信息（也不采信），身份保留本机当前登录的那个
+                    val localStudent = _state.value.schedule?.student
+                        ?.takeIf { it.name.isNotBlank() || it.studentId.isNotBlank() }
+                        ?: withContext(Dispatchers.IO) { container.cache.load()?.student }
+                            ?.takeIf { it.name.isNotBlank() || it.studentId.isNotBlank() }
+                    val schedule = fileSchedule.copy(student = localStudent ?: fileSchedule.student)
                     withContext(Dispatchers.IO) { container.cache.save(schedule) }
                     runCatching {
                         container.settings.setLastSync(schedule.xnm, schedule.term, schedule.fetchedAt)

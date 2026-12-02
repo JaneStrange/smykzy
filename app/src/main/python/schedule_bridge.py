@@ -101,8 +101,9 @@ def _fetch_term_start(user, year: int, term: int) -> str:
 # 正方「学生个人信息」页（jwxt 学生信息维护）
 _INFO_PATH = BASE_PATH + "/xsxxxggl/xsgrxxwh_cxXsgrxx.html"
 
-# 登录页特征：出现账号/密码输入或「用户登录」字样就说明请求被弹回了登录页
-_LOGIN_PAGE_MARKS = ('id="yhm"', 'name="yhm"', "用户登录", "请输入用户名", "用户名或密码")
+# 登录页特征：必须是登录表单本身（账号输入框 / 「用户登录」标题）
+# 不能放宽到「请输入用户名」这类泛化词，否则教务偶发的提示页会被误判成密码错误
+_LOGIN_PAGE_MARKS = ('id="yhm"', 'name="yhm"', "用户登录")
 
 
 class AccountError(ValueError):
@@ -190,11 +191,8 @@ def fetch_schedule(account: str, password: str, year: int, term: int, want_term_
             schedule_time=SCHEDULE_TIME,
         )
     except Exception:
-        # 取表被拒：先判断是不是根本登不上（账号/密码错），再谈会话过期
-        if _probe_login_required(user):
-            invalidate_user(account)
-            raise AccountError("账号或密码错误，请核对学号与密码后重新登录")
-        # 会话可能已过期：清缓存重新登录一次再试
+        # 第一次失败多半是会话过期：清缓存重登一次再试，不要在这里就判密码错
+        # （SDK 的登录页判定很宽松，瞬时失败会被误判成密码不正确，进而把用户踢出去）
         invalidate_user(account)
         user = get_user(account, password)
         try:
@@ -204,6 +202,7 @@ def fetch_schedule(account: str, password: str, year: int, term: int, want_term_
                 schedule_time=SCHEDULE_TIME,
             )
         except Exception:
+            # 重登后仍取不到表，且页面确实被弹回登录页，才判定账号或密码不被接受
             if _probe_login_required(user):
                 invalidate_user(account)
                 raise AccountError("账号或密码错误，请核对学号与密码后重新登录")

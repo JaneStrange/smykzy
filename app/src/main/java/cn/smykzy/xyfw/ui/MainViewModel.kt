@@ -256,7 +256,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = doSync(null) { msg -> logTo(msg) }
             if (outcome is ScheduleRepository.SyncOutcome.Failure) {
                 logTo("获取失败：${outcome.message}")
-                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = true, loginError = outcome.message) }
+                if (outcome.authFailed) {
+                    // 密码不对就不能进系统：清掉本地凭据与课表缓存，退回登录页重填
+                    runCatching { container.settings.logout() }
+                    container.cache.clear()
+                    reloadSettings()
+                    _state.update {
+                        it.copy(
+                            loggedIn = false, loginBusy = false,
+                            firstFetchActive = false, firstFetchFailed = false,
+                            fetchLogs = emptyList(), schedule = null,
+                            loginError = outcome.message,
+                        )
+                    }
+                } else {
+                    _state.update { it.copy(firstFetchActive = false, firstFetchFailed = true, loginError = outcome.message) }
+                }
             } else {
                 // 校历开学日期可能在本次同步中自动填入，重算当前周
                 reloadSettings()
@@ -277,7 +292,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = doSync(null) { msg -> logTo(msg) }
             if (outcome is ScheduleRepository.SyncOutcome.Failure) {
                 logTo("获取失败：${outcome.message}")
-                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = true, loginError = outcome.message) }
+                if (outcome.authFailed) {
+                    // 密码不对就不能进系统：清掉本地凭据与课表缓存，退回登录页重填
+                    runCatching { container.settings.logout() }
+                    container.cache.clear()
+                    reloadSettings()
+                    _state.update {
+                        it.copy(
+                            loggedIn = false, loginBusy = false,
+                            firstFetchActive = false, firstFetchFailed = false,
+                            fetchLogs = emptyList(), schedule = null,
+                            loginError = outcome.message,
+                        )
+                    }
+                } else {
+                    _state.update { it.copy(firstFetchActive = false, firstFetchFailed = true, loginError = outcome.message) }
+                }
             } else {
                 // 校历开学日期可能在本次同步中自动填入，重算当前周
                 reloadSettings()

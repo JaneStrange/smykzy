@@ -33,8 +33,15 @@ class ScheduleRepository(
 
     sealed interface SyncOutcome {
         data class Success(val schedule: CachedSchedule) : SyncOutcome
-        data class Failure(val message: String) : SyncOutcome
+        /** authFailed：账号/密码不被接受，调用方不能当作「暂时失败」放用户进系统 */
+        data class Failure(val message: String, val authFailed: Boolean = false) : SyncOutcome
     }
+
+    /** 判定是否属于账号或密码不被接受（含会话被教务弹回登录页） */
+    private fun isAuthFailure(raw: String): Boolean =
+        raw.contains("账号或密码错误") || raw.contains("用户名或密码") || raw.contains("密码错误") ||
+            raw.contains("密码不正确") || raw.contains("该用户不存在") ||
+            raw.contains("session 已失效") || raw.contains("session 已过期") || raw.contains("重新登录失败")
 
     /**
      * 把底层 Python / SDK 的英文异常翻成给用户看的话。
@@ -87,6 +94,7 @@ class ScheduleRepository(
         // An empty/unavailable current term is a failure. Falling back and committing an
         // older term used to replace the only cache and make the current semester blank.
         var lastError = ""
+        var authFailed = false
         for (candidate in listOf(target)) {
             val wantTermStart = requested == null && candidate == target
             onLog("获取 ${candidate.xnm}-${candidate.xnm + 1} 学年第 ${candidate.term} 学期课表…")
@@ -143,10 +151,11 @@ class ScheduleRepository(
                 return@withContext SyncOutcome.Success(schedule)
             } catch (e: Exception) {
                 lastError = errorText(e)
+                authFailed = isAuthFailure(e.message.orEmpty())
                 onLog("该学期获取失败：$lastError")
             }
         }
-        SyncOutcome.Failure(lastError.ifBlank { "同步失败，请稍后重试" })
+        SyncOutcome.Failure(lastError.ifBlank { "同步失败，请稍后重试" }, authFailed)
     }
 
     /** 会话校验：直接尝试一次课表同步即可（登录包含在同步流程内） */

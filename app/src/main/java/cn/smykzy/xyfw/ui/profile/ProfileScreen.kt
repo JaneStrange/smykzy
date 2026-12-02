@@ -1,5 +1,8 @@
 package cn.smykzy.xyfw.ui.profile
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -46,6 +49,14 @@ fun ProfileScreen(
     fun back() { stack = popProfilePage(stack) }
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // 课表文件：系统文件选择器，不需要存储权限
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? -> uri?.let(viewModel::exportSchedule) }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? -> uri?.let(viewModel::importSchedule) }
     val s = state.settings
     val student = state.schedule?.student
     val name = student?.name?.takeIf { it.isNotBlank() } ?: s.account.ifBlank { "当前用户" }
@@ -145,6 +156,15 @@ fun ProfileScreen(
                 ProfilePage.COURSES -> CourseManagement(state, viewModel)
                 ProfilePage.SYNC -> {
                     SyncSummary(state, viewModel::refresh)
+                    SettingsSection("课表文件") {
+                        SettingsItem("导出课程表", Icons.Outlined.Upload, "保存为 JSON 文件，可备份或换机导入", divider = true) {
+                            exportLauncher.launch(viewModel.exportFileName())
+                        }
+                        SettingsItem("导入课程表", Icons.Outlined.Download, "从导出的 JSON 文件恢复，不联网") {
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+                        }
+                    }
+                    state.transferMessage?.let { SettingsHint(it, error = it.contains("失败") || it.contains("还没有")) }
                     SettingsSection {
                         SettingsSwitchItem("自动更新课程表", Icons.Outlined.Sync,
                             "启动时自动同步，并每 ${SyncScheduler.PERIOD_HOURS} 小时后台更新", s.autoSync, viewModel::setAutoSync, divider = true)

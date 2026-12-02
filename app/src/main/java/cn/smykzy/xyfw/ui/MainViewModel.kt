@@ -1,6 +1,7 @@
 package cn.smykzy.xyfw.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.lifecycle.AndroidViewModel
@@ -11,6 +12,7 @@ import cn.smykzy.xyfw.data.ScheduleRepository
 import cn.smykzy.xyfw.data.TermCalculator
 import cn.smykzy.xyfw.data.TermSpec
 import cn.smykzy.xyfw.data.local.AppSettings
+import cn.smykzy.xyfw.data.local.ScheduleTransfer
 import cn.smykzy.xyfw.data.model.CachedSchedule
 import cn.smykzy.xyfw.data.model.PeriodTime
 import cn.smykzy.xyfw.data.model.CourseChange
@@ -46,6 +48,8 @@ data class MainUiState(
     val courseNotes: List<cn.smykzy.xyfw.data.model.CourseNote> = emptyList(),
     val courseNotesLoaded: Boolean = false,
     val syncMessage: String? = null,
+    /** 课表文件导入 / 导出的结果提示（成功或失败），只用于「同步与数据」页 */
+    val transferMessage: String? = null,
     val loginBusy: Boolean = false,
     val loginError: String? = null,
     /** 登录后的首次课表获取：进行中（获取完才进入主界面） */
@@ -337,6 +341,73 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             refreshWidgets()
+        }
+    }
+
+    // ------------------------------------------------------------ 课表文件 导出 / 导入
+
+    fun exportFileName(): String = ScheduleTransfer.fileName(_state.value.schedule)
+
+    /** 导出当前课表到用户选定的文件（SAF 带回的 uri），只写文件不做网络请求 */
+    fun exportSchedule(uri: Uri) {
+        viewModelScope.launch {
+            val schedule = _state.value.schedule ?: withContext(Dispatchers.IO) { container.cache.load() }
+            if (schedule == null || schedule.courses.isEmpty()) {
+                _state.update { it.copy(transferMessage = "还没有可导出的课表，先同步一次") }
+                return@launch
+            }
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = ScheduleTransfer.encode(schedule).toByteArray()
+                    val resolver = getApplication<Application>().contentResolver
+                    resolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+                        ?: error("无法写入所选文件")
+                }
+            }
+            _state.update {
+                it.copy(
+                    transferMessage = result.fold(
+                        { "已导出 ${schedule.courses.size} 门课程" },
+                        { e -> "导出失败：" + (e.message ?: "无法写入文件") },
+                    ),
+                )
+            }
+        }
+    }
+
+    /** 从用户选定的文件恢复课表：写缓存、刷新界面与桌面组件，不触发联网同步 */
+    fun importSchedule(uri: Uri) {
+        viewModelScope.launch {
+            val imported = runCatching {
+                withContext(Dispatchers.IO) {
+                    val resolver = getApplication<Application>().contentResolver
+                    val text = resolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                        ?: error("无法读取所选文件")
+                    ScheduleTransfer.decode(text).getOrThrow()
+                }
+            }
+            imported.fold(
+                onSuccess = { schedule ->
+                    withContext(Dispatchers.IO) { container.cache.save(schedule) }
+                    runCatching {
+                        container.settings.setLastSync(schedule.xnm, schedule.term, schedule.fetchedAt)
+                    }
+                    val term = TermSpec(schedule.xnm, schedule.term)
+                    _state.update {
+                        it.copy(
+                            term = term,
+                            week = TermCalculator.weekOf(termStartOf(it.settings, term), today),
+                            schedule = schedule,
+                            syncMessage = null,
+                            transferMessage = "已导入 ${schedule.courses.size} 门课程（${term.label}）",
+                        )
+                    }
+                    refreshWidgets()
+                },
+                onFailure = { e ->
+                    _state.update { it.copy(transferMessage = "导入失败：" + (e.message ?: "文件格式不对")) }
+                },
+            )
         }
     }
 

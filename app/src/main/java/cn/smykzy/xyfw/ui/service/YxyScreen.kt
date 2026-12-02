@@ -129,7 +129,12 @@ fun YxyScreen(
                     error = null
                 }
                 .onFailure { e ->
-                    if (showError) error = friendly(e)
+                    // 只有「查余额」这一步的 204 换成固定文案，其他场景仍用服务端原话
+                    if (showError) error = if (e is YxyApi.ApiException && e.code == 204) {
+                        "服务暂不可用，请使用APP"
+                    } else {
+                        friendly(e)
+                    }
                     // token 失效就退回登录态，避免一直拿旧 token 打接口
                     if (e is YxyApi.ApiException && e.code in intArrayOf(401, 403, 203, 206)) {
                         store.logout(); loggedIn = false
@@ -505,7 +510,7 @@ private fun friendly(e: Throwable): String {
     if (api == null) return "网络请求失败：" + (e.message ?: e.javaClass.simpleName)
     return when (api.code) {
         205 -> api.message.ifBlank { "设备校验未通过，请改用验证码登录。" }
-        204 -> "服务暂不可用，请使用APP"
+        204 -> api.message.ifBlank { "服务暂不可用，请使用APP" }
         -1, -2, -3 -> api.message
         else -> if (api.message.isBlank()) "易校园返回错误码 ${api.code}" else api.message
     }

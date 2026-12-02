@@ -256,12 +256,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = doSync(null) { msg -> logTo(msg) }
             if (outcome is ScheduleRepository.SyncOutcome.Failure) {
                 logTo("获取失败：${outcome.message}")
-                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = true) }
+                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = true, loginError = outcome.message) }
             } else {
                 // 校历开学日期可能在本次同步中自动填入，重算当前周
                 reloadSettings()
                 jumpToday()
-                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = false) }
+                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = false, loginError = null) }
             }
             refreshWidgets()
         }
@@ -277,12 +277,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = doSync(null) { msg -> logTo(msg) }
             if (outcome is ScheduleRepository.SyncOutcome.Failure) {
                 logTo("获取失败：${outcome.message}")
-                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = true) }
+                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = true, loginError = outcome.message) }
             } else {
                 // 校历开学日期可能在本次同步中自动填入，重算当前周
                 reloadSettings()
                 jumpToday()
-                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = false) }
+                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = false, loginError = null) }
             }
             refreshWidgets()
         }

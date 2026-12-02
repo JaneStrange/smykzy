@@ -98,21 +98,83 @@ def _fetch_term_start(user, year: int, term: int) -> str:
     return ""
 
 
-def _fetch_user_info(user) -> dict:
-    """抓取学生个人信息（学院/专业/年级等）；失败静默返回空 dict，不影响课表同步。"""
+# 正方「学生个人信息」页（jwxt 学生信息维护）
+_INFO_PATH = BASE_PATH + "/xsxxxggl/xsgrxxwh_cxXsgrxx.html"
+
+# 登录页特征：出现账号/密码输入或「用户登录」字样就说明请求被弹回了登录页
+_LOGIN_PAGE_MARKS = ('id="yhm"', 'name="yhm"', "用户登录", "请输入用户名", "用户名或密码")
+
+
+class AccountError(ValueError):
+    """账号或密码不被教务系统接受。"""
+
+
+def _looks_like_login_page(html: str) -> bool:
+    return any(mark in html for mark in _LOGIN_PAGE_MARKS)
+
+
+def _probe_login_required(user) -> bool:
+    """用个人信息页探测当前会话是否已失效；探测失败按「无法判定」处理。"""
     try:
-        info = user.get_info() or {}
+        resp = user.get(
+            BASE + _INFO_PATH,
+            params={"gnmkdm": "N100801", "layout": "default", "su": getattr(user, "account", "")},
+            timeout=15,
+        )
+    except Exception:
+        return False
+    status = getattr(resp, "status_code", 0)
+    if status in (302, 401, 403):
+        return True
+    if status != 200:
+        return False
+    return _looks_like_login_page(resp.text or "")
+
+
+def _fetch_user_info(user) -> dict:
+    """抓取学生个人信息（学院/专业/年级等）；失败静默返回空 dict，不影响课表同步。
+
+    注意：SDK 自带的 Info._parse 把专业写成 #col_zyfx_id，本校实际是 #col_zyh_id，
+    因此这里自己请求并解析，同时保留多个候选 id 兜底。
+    """
+    try:
+        resp = user.get(
+            BASE + _INFO_PATH,
+            params={"gnmkdm": "N100801", "layout": "default", "su": getattr(user, "account", "")},
+            timeout=15,
+        )
+        html = resp.text or ""
     except Exception:
         return {}
-    if not isinstance(info, dict):
+    if not html:
         return {}
-    return {
-        "name": (info.get("name") or "").strip(),
-        "major": (info.get("major") or "").strip(),
-        "department": (info.get("department_name") or "").strip(),
-        "grade": (info.get("grade") or "").strip(),
-        "class_name": (info.get("class_name") or "").strip(),
-    }
+    if _looks_like_login_page(html):
+        # 取课表成功但个人信息页被弹回登录页：会话确实不可用，交给上层提示重新登录
+        return {}
+    try:
+        from pyquery import PyQuery as pq
+
+        doc = pq(html)
+
+        def pick(*ids):
+            for element_id in ids:
+                text = (doc(f"#{element_id} p").text() or "").strip()
+                if text:
+                    return text
+            return ""
+
+        return {
+            "name": (
+                doc("#ajaxForm > div > div.panel-heading > div > div:nth-child(2) > div > div > p").text()
+                or ""
+            ).strip(),
+            "major": pick("col_zyh_id", "col_zyfx_id", "col_zy_id"),
+            "department": pick("col_jg_id", "col_yx_id", "col_xy_id"),
+            "grade": pick("col_njdm_id", "col_nj_id"),
+            "class_name": pick("col_bh_id", "col_bj_id"),
+        }
+    except Exception:
+        return {}
 
 
 def fetch_schedule(account: str, password: str, year: int, term: int, want_term_start: bool = False) -> str:
@@ -128,14 +190,24 @@ def fetch_schedule(account: str, password: str, year: int, term: int, want_term_
             schedule_time=SCHEDULE_TIME,
         )
     except Exception:
+        # 取表被拒：先判断是不是根本登不上（账号/密码错），再谈会话过期
+        if _probe_login_required(user):
+            invalidate_user(account)
+            raise AccountError("账号或密码错误，请核对学号与密码后重新登录")
         # 会话可能已过期：清缓存重新登录一次再试
         invalidate_user(account)
         user = get_user(account, password)
-        schedule = user.get_schedule(
-            year=int(year),
-            term=int(term),
-            schedule_time=SCHEDULE_TIME,
-        )
+        try:
+            schedule = user.get_schedule(
+                year=int(year),
+                term=int(term),
+                schedule_time=SCHEDULE_TIME,
+            )
+        except Exception:
+            if _probe_login_required(user):
+                invalidate_user(account)
+                raise AccountError("账号或密码错误，请核对学号与密码后重新登录")
+            raise
     if not isinstance(schedule, dict):
         raise RuntimeError("教务系统返回的课表格式无法识别")
 

@@ -37,6 +37,29 @@ class ScheduleRepository(
     }
 
     /**
+     * 把底层 Python / SDK 的英文异常翻成给用户看的话。
+     * 教务登录被拒时 SDK 只会抛「账号 xxx 的 session 已失效, 请重新登录」，
+     * 实际原因基本都是账号或密码不对，这里统一成明确的提示。
+     */
+    private fun errorText(e: Throwable): String {
+        val raw = e.message.orEmpty()
+        return when {
+            raw.isBlank() -> "同步失败，请稍后重试"
+            raw.contains("账号或密码错误") || raw.contains("用户名或密码") || raw.contains("密码错误") ||
+                raw.contains("密码不正确") || raw.contains("该用户不存在") ->
+                "账号或密码错误，请核对学号与密码后重新登录"
+            raw.contains("session 已失效") || raw.contains("session 已过期") || raw.contains("重新登录失败") ->
+                "登录已失效，账号或密码可能已变更，请重新输入密码登录"
+            raw.contains("验证码") -> "教务系统要求输入验证码，请先在浏览器登录一次教务系统后再同步"
+            raw.contains("Timeout") || raw.contains("timed out") || raw.contains("timeout") ||
+                raw.contains("Failed to connect") || raw.contains("Unable to resolve host") ||
+                raw.contains("Connection") -> "无法连接教务系统，请检查网络后重试"
+            raw.contains("空课表") -> "教务系统没有返回本学期课表，请在教务系统确认本学期已排课"
+            else -> raw
+        }
+    }
+
+    /**
      * 同步课表。onLog：阶段性进度日志（供登录后的获取进度页展示）。
      * 自动模式（requested == null）下会附带抓取教务系统校历，首次自动填入「第一周的第一天」。
      */
@@ -119,7 +142,7 @@ class ScheduleRepository(
                 onLog("完成：共 ${schedule.courses.size} 门课程")
                 return@withContext SyncOutcome.Success(schedule)
             } catch (e: Exception) {
-                lastError = e.message ?: e.javaClass.simpleName
+                lastError = errorText(e)
                 onLog("该学期获取失败：$lastError")
             }
         }

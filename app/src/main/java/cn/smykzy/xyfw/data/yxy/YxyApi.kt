@@ -203,6 +203,7 @@ object YxyApi {
             if (!uuToken.isNullOrBlank()) add("uuToken" to uuToken)
         }
         val trail = StringBuilder()
+        var serverMessage = ""
         for ((label, cred) in creds) {
             val root = runCatching { parse(cardMoneyRaw(cred, deviceId, userId, schoolCode)) }.getOrNull()
                 ?: continue
@@ -224,16 +225,18 @@ object YxyApi {
                     raw = root.toString(),
                 )
             }
+            val message = string(root, "message").orEmpty()
+            if (message.isNotBlank()) serverMessage = message
             if (trail.isNotEmpty()) trail.append(" · ")
             trail.append(label).append('=').append(code).append('(')
-                .append(string(root, "message").orEmpty()).append(')')
+                .append(message).append(')')
         }
-        val detail = trail.toString().ifBlank { "登录已过期，请重新登录" }
+        // 界面只显示服务端原话（如「您的账号已被登出，请重新登录」），探测明细只进日志
+        val detail = trail.toString()
         val idInfo = "id=" + (userId ?: "空") + " school=" + (schoolCode ?: "空") +
             " token=" + token.take(8) + "…(" + token.length + ")"
-        // 诊断信息只进日志，不往界面上抛，避免一次错误弹出一长串参数
         android.util.Log.d("YxyApi", "cardMoney 失败：$detail｜$idInfo")
-        throw ApiException(204, detail)
+        throw ApiException(204, serverMessage.ifBlank { "登录已过期，请重新登录" })
     }
 
     private fun cardMoneyRaw(

@@ -516,11 +516,7 @@ private fun friendly(e: Throwable): String {
     if (api == null) return "网络请求失败：" + (e.message ?: e.javaClass.simpleName)
     return when (api.code) {
         205 -> "密码没问题，卡在「设备变更」：易校园同一账号只允许一台设备在线，官方 App 登录着的时候，任何第三方设备号登录都会被拒。点上面的「验证码登录」可以直接进去。"
-        204 -> if (api.message.contains("登出")) {
-            "会话已在别处登录被顶掉，退出登录后重登一次即可。"
-        } else {
-            "登录已过期，请重新登录。"
-        }
+        204 -> api.message.ifBlank { "登录已过期，请重新登录。" }
         -1, -2, -3 -> api.message
         else -> if (api.message.isBlank()) "易校园返回错误码 ${api.code}" else api.message
     }

@@ -453,14 +453,6 @@ fun YxyScreen(
             SettingsHint("手机号密码只保存在本机（系统级加密），查询时直接请求易校园服务器，不经过任何中转。")
         }
 
-        if (loggedIn) {
-            SettingsHint(
-                "会话凭证：token " + (if (store.token.isNullOrBlank()) "缺失" else "已保存") +
-                    " · uuToken " + (if (store.uuToken.isNullOrBlank()) "缺失" else "已保存") +
-                    " · 档案 " + (if (studentNo.isNullOrBlank()) "未读取" else "已读取"),
-            )
-        }
-
         error?.let { SettingsHint(it, error = true) }
         SettingsHint("易校园由正元智慧 / 云马智慧提供，与学校无关；接口若变更，余额会显示为不可用。")
     }
@@ -513,7 +505,7 @@ private fun friendly(e: Throwable): String {
     if (api == null) return "网络请求失败：" + (e.message ?: e.javaClass.simpleName)
     return when (api.code) {
         205 -> api.message.ifBlank { "设备校验未通过，请改用验证码登录。" }
-        204 -> api.message.ifBlank { "登录已过期，请重新登录。" }
+        204 -> "服务暂不可用，请使用APP"
         -1, -2, -3 -> api.message
         else -> if (api.message.isBlank()) "易校园返回错误码 ${api.code}" else api.message
     }

@@ -172,10 +172,9 @@ fun ProfileScreen(
                 }
                 ProfilePage.ADVANCED -> {
                     SettingsSection {
-                        SettingsItem("教务连接设置", Icons.Outlined.Language, "地址与数据来源", divider = true) { go(ProfilePage.TEACHING_SYNC) }
                         SettingsSwitchItem("预测性返回手势", Icons.Outlined.Swipe, "返回时随手势预览上一页，可取消返回", s.predictiveBack, viewModel::setPredictiveBack)
                     }
-                    SettingsHint("连接设置与同步与数据使用同一份配置")
+                    SettingsHint("教务系统地址与数据来源在「同步与数据 → 教务同步设置」中调整")
                 }
                 ProfilePage.ABOUT -> AboutPage(
                     openLicenses = { go(ProfilePage.LICENSES) },

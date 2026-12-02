@@ -228,9 +228,12 @@ object YxyApi {
             trail.append(label).append('=').append(code).append('(')
                 .append(string(root, "message").orEmpty()).append(')')
         }
+        val detail = trail.toString().ifBlank { "登录已过期，请重新登录" }
         val idInfo = "id=" + (userId ?: "空") + " school=" + (schoolCode ?: "空") +
             " token=" + token.take(8) + "…(" + token.length + ")"
-        throw ApiException(204, trail.toString().ifBlank { "登录已过期,请重新登录" } + "｜" + idInfo)
+        // 诊断信息只进日志，不往界面上抛，避免一次错误弹出一长串参数
+        android.util.Log.d("YxyApi", "cardMoney 失败：$detail｜$idInfo")
+        throw ApiException(204, detail)
     }
 
     private fun cardMoneyRaw(

@@ -98,6 +98,23 @@ def _fetch_term_start(user, year: int, term: int) -> str:
     return ""
 
 
+def _fetch_user_info(user) -> dict:
+    """抓取学生个人信息（学院/专业/年级等）；失败静默返回空 dict，不影响课表同步。"""
+    try:
+        info = user.get_info() or {}
+    except Exception:
+        return {}
+    if not isinstance(info, dict):
+        return {}
+    return {
+        "name": (info.get("name") or "").strip(),
+        "major": (info.get("major") or "").strip(),
+        "department": (info.get("department_name") or "").strip(),
+        "grade": (info.get("grade") or "").strip(),
+        "class_name": (info.get("class_name") or "").strip(),
+    }
+
+
 def fetch_schedule(account: str, password: str, year: int, term: int, want_term_start: bool = False) -> str:
     """登录并返回归一化课表 JSON；want_term_start 时附带校历开学日期（term_start 字段）。"""
     if not account or not password:
@@ -123,11 +140,16 @@ def fetch_schedule(account: str, password: str, year: int, term: int, want_term_
         raise RuntimeError("教务系统返回的课表格式无法识别")
 
     term_start = _fetch_term_start(user, year, term) if want_term_start else ""
+    user_info = _fetch_user_info(user)
 
     return json.dumps(
         {
             "username": schedule.get("username") or account,
-            "class_name": schedule.get("class_name") or "",
+            "class_name": user_info.get("class_name") or schedule.get("class_name") or "",
+            "name": user_info.get("name") or "",
+            "major": user_info.get("major") or "",
+            "department": user_info.get("department") or "",
+            "grade": user_info.get("grade") or "",
             "year": int(year),
             "term": int(term),
             "term_start": term_start,

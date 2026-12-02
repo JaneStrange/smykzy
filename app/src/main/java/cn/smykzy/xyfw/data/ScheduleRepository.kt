@@ -183,9 +183,12 @@ class ScheduleRepository(
         }
 
         val student = StudentInfo(
-            name = root.optString("username"),
+            name = root.optString("name").ifBlank { root.optString("username") },
             studentId = account,
             className = root.optString("class_name"),
+            department = root.optString("department"),
+            major = root.optString("major"),
+            grade = root.optString("grade"),
         )
         return CachedSchedule(
             xnm = term.xnm,

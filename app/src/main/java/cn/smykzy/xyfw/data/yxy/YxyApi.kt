@@ -39,7 +39,12 @@ object YxyApi {
         .build()
 
     /** 服务端业务错误，message 原样透出给用户 */
-    class ApiException(val code: Int, override val message: String) : Exception(message)
+    /** code 是给界面做流程判断用的（如 204 登录失效）；serverCode 保留服务端原始码（10010 / 10011 等） */
+    class ApiException(
+        val code: Int,
+        override val message: String,
+        val serverCode: Int = 0,
+    ) : Exception(message)
 
     data class Session(
         val token: String,
@@ -204,6 +209,7 @@ object YxyApi {
         }
         val trail = StringBuilder()
         var serverMessage = ""
+        var serverCode = 0
         for ((label, cred) in creds) {
             val root = runCatching { parse(cardMoneyRaw(cred, deviceId, userId, schoolCode)) }.getOrNull()
                 ?: continue
@@ -227,6 +233,7 @@ object YxyApi {
             }
             val message = string(root, "message").orEmpty()
             if (message.isNotBlank()) serverMessage = message
+            if (serverCode == 0) serverCode = code
             if (trail.isNotEmpty()) trail.append(" · ")
             trail.append(label).append('=').append(code).append('(')
                 .append(message).append(')')
@@ -236,7 +243,7 @@ object YxyApi {
         val idInfo = "id=" + (userId ?: "空") + " school=" + (schoolCode ?: "空") +
             " token=" + token.take(8) + "…(" + token.length + ")"
         android.util.Log.d("YxyApi", "cardMoney 失败：$detail｜$idInfo")
-        throw ApiException(204, serverMessage.ifBlank { "登录已过期，请重新登录" })
+        throw ApiException(204, serverMessage.ifBlank { "登录已过期，请重新登录" }, serverCode)
     }
 
     private fun cardMoneyRaw(

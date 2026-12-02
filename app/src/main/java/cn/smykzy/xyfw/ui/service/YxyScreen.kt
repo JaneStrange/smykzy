@@ -129,8 +129,9 @@ fun YxyScreen(
                     error = null
                 }
                 .onFailure { e ->
-                    // 只有「查余额」这一步的 204 换成固定文案，其他场景仍用服务端原话
-                    if (showError) error = if (e is YxyApi.ApiException && e.code == 204) {
+                    // 查余额的 204 默认给固定文案；但服务端明确说「账号已被登出」时用原话，
+                    // 让用户知道是被顶号，而不是接口不可用
+                    if (showError) error = if (e is YxyApi.ApiException && e.code == 204 && !isSessionLost(e)) {
                         "服务暂不可用，请使用APP"
                     } else {
                         friendly(e)
@@ -504,6 +505,10 @@ private fun BalanceCard(balance: Double, at: Long, cardNo: String?, holder: Stri
         Spacer(Modifier.height(2.dp))
     }
 }
+
+/** 204 里真正属于「登录被顶掉」的情形：服务端明确说账号已登出（10011），或消息里带「登出」 */
+private fun isSessionLost(e: YxyApi.ApiException): Boolean =
+    e.serverCode == 10011 || e.message.contains("登出") || e.message.contains("已被登出")
 
 private fun friendly(e: Throwable): String {
     val api = e as? YxyApi.ApiException

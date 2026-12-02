@@ -94,7 +94,6 @@ fun YxyScreen(
     var studentNo by remember { mutableStateOf(store.studentNo) }
     var className by remember { mutableStateOf(store.className) }
     var error by remember { mutableStateOf<String?>(null) }
-    var deviceChanged by remember { mutableStateOf(false) }
 
     // 验证码登录：密码路会被「205 设备变更」挡住，验证码路能正常进站
     var bySms by remember { mutableStateOf(false) }
@@ -231,17 +230,12 @@ fun YxyScreen(
         scope.launch {
             busy = true
             error = null
-            deviceChanged = false
             runCatching { YxyApi.loginByCode(store.deviceId, mobile.trim(), smsCode.trim()) }
                 .onSuccess { session ->
                     persistSession(session)
                     refresh(true)
                 }
-                .onFailure { e ->
-                    val code = (e as? YxyApi.ApiException)?.code
-                    deviceChanged = code == 205
-                    error = friendly(e)
-                }
+                .onFailure { e -> error = friendly(e) }
             busy = false
         }
     }
@@ -254,6 +248,11 @@ fun YxyScreen(
         }
     }
 
+    // 切到验证码登录时自动取一张图形码，别让用户先点一次「获取图形码」
+    LaunchedEffect(bySms) {
+        if (bySms && captchaBytes == null && secToken == null && mobile.length == 11) loadCaptcha()
+    }
+
     fun doLogin() {
         if (mobile.isBlank() || password.isBlank()) {
             error = "手机号和密码都要填"
@@ -262,7 +261,6 @@ fun YxyScreen(
         scope.launch {
             busy = true
             error = null
-            deviceChanged = false
             runCatching { YxyApi.login(mobile.trim(), password, store.deviceId) }
                 .onSuccess { session ->
                     persistSession(session)
@@ -270,9 +268,13 @@ fun YxyScreen(
                     refresh(true)
                 }
                 .onFailure { e ->
-                    val code = (e as? YxyApi.ApiException)?.code
-                    deviceChanged = code == 205
-                    error = friendly(e)
+                    // 205 是设备校验没过：不解释原因，直接切到验证码登录
+                    if ((e as? YxyApi.ApiException)?.code == 205) {
+                        bySms = true
+                        error = null
+                    } else {
+                        error = friendly(e)
+                    }
                 }
             busy = false
         }
@@ -378,11 +380,6 @@ fun YxyScreen(
                     ) {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
                         else Text("登录并读取校园卡", fontSize = 15.sp)
-                    }
-                    if (deviceChanged) {
-                        TextButton(onClick = { bySms = true; error = null }) {
-                            Text("改用验证码登录", fontSize = 13.sp, color = BrandGreen)
-                        }
                     }
                 } else {
                     Row(
@@ -515,7 +512,7 @@ private fun friendly(e: Throwable): String {
     val api = e as? YxyApi.ApiException
     if (api == null) return "网络请求失败：" + (e.message ?: e.javaClass.simpleName)
     return when (api.code) {
-        205 -> "密码没问题，卡在「设备变更」：易校园同一账号只允许一台设备在线，官方 App 登录着的时候，任何第三方设备号登录都会被拒。点上面的「验证码登录」可以直接进去。"
+        205 -> api.message.ifBlank { "设备校验未通过，请改用验证码登录。" }
         204 -> api.message.ifBlank { "登录已过期，请重新登录。" }
         -1, -2, -3 -> api.message
         else -> if (api.message.isBlank()) "易校园返回错误码 ${api.code}" else api.message

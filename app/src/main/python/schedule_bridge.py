@@ -110,6 +110,29 @@ class AccountError(ValueError):
     """账号或密码不被教务系统接受。"""
 
 
+class NetworkError(RuntimeError):
+    """网络层到不了教务系统（域名解析失败 / 端口不通），与账号密码无关。
+
+    校园网（SMYKXY_Student 这类 Portal 网络）未认证时连 DNS 都不通，
+    底层只会抛出 urllib3 的 ConnectionError，用户看到的提示无法指导下一步，
+    所以这里先自己探一次，把「网络没通」和「密码不对」彻底分开。
+    """
+
+
+def _probe_network():
+    import socket
+
+    try:
+        socket.getaddrinfo(HOST, PORT, proto=socket.IPPROTO_TCP)
+    except OSError:
+        raise NetworkError("连不上教务系统：无法解析 smykzy.cn（当前网络可能未认证）")
+    try:
+        socket.create_connection((HOST, PORT), timeout=8).close()
+    except OSError:
+        raise NetworkError("连不上教务系统：%s:%s 端口不可达（当前网络可能未认证）" % (HOST, PORT))
+
+
+
 def _looks_like_login_page(html: str) -> bool:
     return any(mark in html for mark in _LOGIN_PAGE_MARKS)
 
@@ -182,6 +205,10 @@ def fetch_schedule(account: str, password: str, year: int, term: int, want_term_
     """登录并返回归一化课表 JSON；want_term_start 时附带校历开学日期（term_start 字段）。"""
     if not account or not password:
         raise ValueError("账号和密码不能为空")
+
+    # 先确认网络真的能到教务系统：连 DNS/端口都通不过时直接报网络问题，
+    # 不要让它伪装成「账号或密码错误」把本地凭据清掉
+    _probe_network()
 
     user = get_user(account, password)
     try:

@@ -57,6 +57,9 @@ class ScheduleRepository(
                 "账号或密码错误，请核对学号与密码后重新登录"
             raw.contains("session 已失效") || raw.contains("session 已过期") || raw.contains("重新登录失败") ->
                 "登录已失效，账号或密码可能已变更，请重新输入密码登录"
+            raw.contains("连不上教务系统") ->
+                "连不上教务系统：校园网可能还没登录认证。请先在浏览器打开一次校园网认证页，" +
+                    "或暂时关闭 Wi-Fi 用移动数据后重试"
             raw.contains("验证码") -> "教务系统要求输入验证码，请先在浏览器登录一次教务系统后再同步"
             raw.contains("Timeout") || raw.contains("timed out") || raw.contains("timeout") ||
                 raw.contains("Failed to connect") || raw.contains("Unable to resolve host") ||

@@ -52,6 +52,10 @@ data class MainUiState(
     val transferMessage: String? = null,
     val loginBusy: Boolean = false,
     val loginError: String? = null,
+    /** 图形验证码弹窗：非空即展示（base64 PNG），用户输入后带着它去登录 */
+    val captchaImage: String? = null,
+    /** 验证码弹窗内的提示（如「验证码不正确，请重新输入」） */
+    val captchaHint: String? = null,
     /** 登录后的首次课表获取：进行中（获取完才进入主界面） */
     val firstFetchActive: Boolean = false,
     /** 首次获取失败（停留进度页，可重试/跳过） */
@@ -234,34 +238,118 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ 登录/登出
 
+    private data class PendingLogin(
+        val account: String,
+        val password: String,
+        val baseUrl: String,
+        val remember: Boolean,
+    )
+
+    /** 登录到一半（等用户填验证码）时暂存的凭据，不写进任何持久化存储 */
+    private var pendingLogin: PendingLogin? = null
+
     fun login(account: String, password: String, baseUrl: String, remember: Boolean) {
         if (_state.value.loginBusy || _state.value.firstFetchActive || _state.value.syncing) return
         if (account.isBlank() || password.isBlank()) {
             _state.update { it.copy(loginError = "请输入学号和密码") }
             return
         }
-        _state.update { it.copy(loginBusy = true, loginError = null) }
+        val pending = PendingLogin(account, password, baseUrl, remember)
+        pendingLogin = pending
+        _state.update { it.copy(loginBusy = true, loginError = null, captchaHint = null) }
         viewModelScope.launch {
-            container.settings.saveCredentials(account, password.takeIf { remember }, baseUrl, remember)
-            container.cache.clear()
-            val s = container.settings.first()
-            val term = TermCalculator.autoTerm(today)
-            _state.update {
-                it.copy(
-                    loggedIn = true, loginBusy = false,
-                    settings = s, term = term,
-                    week = TermCalculator.weekOf(termStartOf(s, term), today),
-                    firstFetchActive = true, firstFetchFailed = false, fetchLogs = emptyList(),
-                )
+            // 教务登录页现在强制图形验证码：先取一张，让用户输入后再带着 yzm 登录
+            when (val captcha = container.repository.requestCaptcha(account, password)) {
+                is ScheduleRepository.CaptchaOutcome.Image -> _state.update {
+                    it.copy(loginBusy = false, captchaImage = captcha.png, captchaHint = null)
+                }
+                ScheduleRepository.CaptchaOutcome.Unavailable -> startLogin(pending, null)
+                is ScheduleRepository.CaptchaOutcome.Failed -> _state.update {
+                    it.copy(loginBusy = false, loginError = captcha.message)
+                }
             }
-            SyncScheduler.ensure(getApplication())
-            logTo("连接教务系统，登录账号…")
-            // 自动模式（requested=null）：仓库内部按时间定位学期、逐候选回退，并附带校历抓取
-            val outcome = doSync(null) { msg -> logTo(msg) }
-            if (outcome is ScheduleRepository.SyncOutcome.Failure) {
-                logTo("获取失败：${outcome.message}")
-                if (outcome.authFailed) {
+        }
+    }
+
+    /** 用户在验证码弹窗里填好后提交 */
+    fun submitCaptcha(code: String) {
+        val pending = pendingLogin ?: return
+        if (code.isBlank()) {
+            _state.update { it.copy(captchaHint = "请输入验证码") }
+            return
+        }
+        if (_state.value.loginBusy) return
+        _state.update {
+            it.copy(loginBusy = true, captchaImage = null, captchaHint = null, loginError = null)
+        }
+        viewModelScope.launch { startLogin(pending, code.trim()) }
+    }
+
+    /** 换一张验证码图片 */
+    fun refreshCaptcha() {
+        val pending = pendingLogin ?: return
+        if (_state.value.loginBusy) return
+        _state.update { it.copy(loginBusy = true, captchaHint = null, loginError = null) }
+        viewModelScope.launch {
+            when (val captcha = container.repository.requestCaptcha(pending.account, pending.password)) {
+                is ScheduleRepository.CaptchaOutcome.Image -> _state.update {
+                    it.copy(loginBusy = false, captchaImage = captcha.png, captchaHint = null)
+                }
+                ScheduleRepository.CaptchaOutcome.Unavailable -> startLogin(pending, null)
+                is ScheduleRepository.CaptchaOutcome.Failed -> _state.update {
+                    it.copy(loginBusy = false, loginError = captcha.message)
+                }
+            }
+        }
+    }
+
+    /** 关掉验证码弹窗，留在登录页 */
+    fun cancelCaptcha() {
+        pendingLogin = null
+        _state.update { it.copy(loginBusy = false, captchaImage = null, captchaHint = null) }
+    }
+
+    private suspend fun startLogin(pending: PendingLogin, captcha: String?) {
+        container.settings.saveCredentials(
+            pending.account, pending.password.takeIf { pending.remember }, pending.baseUrl, pending.remember,
+        )
+        container.cache.clear()
+        val s = container.settings.first()
+        val term = TermCalculator.autoTerm(today)
+        _state.update {
+            it.copy(
+                loggedIn = true, loginBusy = false,
+                captchaImage = null, captchaHint = null,
+                settings = s, term = term,
+                week = TermCalculator.weekOf(termStartOf(s, term), today),
+                firstFetchActive = true, firstFetchFailed = false, fetchLogs = emptyList(),
+            )
+        }
+        SyncScheduler.ensure(getApplication())
+        logTo("连接教务系统，登录账号…")
+        // 自动模式（requested=null）：仓库内部按时间定位学期、逐候选回退，并附带校历抓取
+        val outcome = doSync(null, captcha) { msg -> logTo(msg) }
+        if (outcome is ScheduleRepository.SyncOutcome.Failure) {
+            logTo("获取失败：${outcome.message}")
+            when {
+                outcome.captchaFailed -> {
+                    // 只是验证码不对：不清凭据，换一张图让用户重填
+                    container.cache.clear()
+                    val next = container.repository.requestCaptcha(pending.account, pending.password)
+                    _state.update {
+                        it.copy(
+                            loggedIn = false, loginBusy = false,
+                            firstFetchActive = false, firstFetchFailed = false,
+                            fetchLogs = emptyList(), schedule = null,
+                            captchaImage = (next as? ScheduleRepository.CaptchaOutcome.Image)?.png,
+                            captchaHint = "验证码不正确或已过期，请重新输入",
+                            loginError = (next as? ScheduleRepository.CaptchaOutcome.Failed)?.message,
+                        )
+                    }
+                }
+                outcome.authFailed -> {
                     // 密码不对就不能进系统：清掉本地凭据与课表缓存，退回登录页重填
+                    pendingLogin = null
                     runCatching { container.settings.logout() }
                     container.cache.clear()
                     reloadSettings()
@@ -270,20 +358,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             loggedIn = false, loginBusy = false,
                             firstFetchActive = false, firstFetchFailed = false,
                             fetchLogs = emptyList(), schedule = null,
+                            captchaImage = null, captchaHint = null,
                             loginError = outcome.message,
                         )
                     }
-                } else {
-                    _state.update { it.copy(firstFetchActive = false, firstFetchFailed = true, loginError = outcome.message) }
                 }
-            } else {
-                // 校历开学日期可能在本次同步中自动填入，重算当前周
-                reloadSettings()
-                jumpToday()
-                _state.update { it.copy(firstFetchActive = false, firstFetchFailed = false, loginError = null) }
+                else -> _state.update {
+                    it.copy(firstFetchActive = false, firstFetchFailed = true, loginError = outcome.message)
+                }
             }
-            refreshWidgets()
+        } else {
+            pendingLogin = null
+            // 校历开学日期可能在本次同步中自动填入，重算当前周
+            reloadSettings()
+            jumpToday()
+            _state.update { it.copy(firstFetchActive = false, firstFetchFailed = false, loginError = null) }
         }
+        refreshWidgets()
     }
 
     /** 首次获取失败后重试 */
@@ -296,7 +387,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = doSync(null) { msg -> logTo(msg) }
             if (outcome is ScheduleRepository.SyncOutcome.Failure) {
                 logTo("获取失败：${outcome.message}")
-                if (outcome.authFailed) {
+                if (outcome.captchaFailed || outcome.message.contains("要求输入验证码")) {
+                    // 需要重新输验证码：这条链路拿不到图，直接回登录页重来
+                    _state.update {
+                        it.copy(
+                            loggedIn = false, loginBusy = false,
+                            firstFetchActive = false, firstFetchFailed = false,
+                            fetchLogs = emptyList(), loginError = outcome.message,
+                        )
+                    }
+                } else if (outcome.authFailed) {
                     // 密码不对就不能进系统：清掉本地凭据与课表缓存，退回登录页重填
                     runCatching { container.settings.logout() }
                     container.cache.clear()
@@ -451,13 +551,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 可等待的同步：供登录后的首次获取 await 使用；onLog 输出阶段日志 */
     private suspend fun doSync(
         term: TermSpec? = null,
+        captcha: String? = null,
         onLog: (String) -> Unit = {},
     ): ScheduleRepository.SyncOutcome {
         if (_state.value.syncing) {
             return ScheduleRepository.SyncOutcome.Failure("已有同步任务在进行")
         }
         _state.update { it.copy(syncing = true, syncMessage = null) }
-        val outcome = container.repository.sync(term, onLog)
+        val outcome = container.repository.sync(term, onLog, captcha)
         when (outcome) {
             is ScheduleRepository.SyncOutcome.Success -> {
                 container.backgroundSyncError.value = null

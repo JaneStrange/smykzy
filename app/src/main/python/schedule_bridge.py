@@ -7,12 +7,16 @@
 （形如「2026-2027学年1学期(2026-09-07至2027-01-17)」），失败静默返回空串。
 """
 
+import base64
 import json
 import re
 import time
 from copy import deepcopy
 
+import requests
 from school_sdk import SchoolClient
+from school_sdk.PyRsa import RsaKey
+from school_sdk.PyRsa.pyb64 import Base64
 from school_sdk.config import URL_ENDPOINT
 
 
@@ -64,25 +68,198 @@ SCHEDULE_TIME = {
 }
 
 
-def get_user(account: str, password: str):
-    """登录并返回用户会话（进程内缓存，避免每个候选学期都重新登录）。"""
+# 待提交的验证码会话（account -> session / csrftoken），提交时复用同一会话与 cookie
+_PENDING_LOGIN = {}
+_PENDING_TTL = 120
+
+# 登录成功后的 cookie 落盘路径（由 App 传入），冷启动可直接复用，避免每次都弹验证码
+_SESSION_FILE = None
+
+
+def set_session_store(path: str):
+    global _SESSION_FILE
+    _SESSION_FILE = path
+
+
+def _load_sessions() -> dict:
+    if not _SESSION_FILE:
+        return {}
+    try:
+        with open(_SESSION_FILE, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_sessions(data: dict):
+    if not _SESSION_FILE:
+        return
+    try:
+        with open(_SESSION_FILE, "w", encoding="utf-8") as fp:
+            json.dump(data, fp)
+    except Exception:
+        pass
+
+
+def _save_session(account: str, cookies: str):
+    data = _load_sessions()
+    data[account] = cookies
+    _write_sessions(data)
+
+
+def _drop_session(account: str):
+    data = _load_sessions()
+    if data.pop(account, None) is not None:
+        _write_sessions(data)
+
+
+def _new_session():
+    session = requests.Session()
+    session.headers.update({
+        "User-Agent": (
+            "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        ),
+        "Accept-Language": "zh-CN,zh;q=0.9",
+    })
+    return session
+
+
+def _element_value(html: str, selector: str) -> str:
+    try:
+        from pyquery import PyQuery as pq
+
+        return (pq(html)(selector).attr("value") or "").strip()
+    except Exception:
+        return ""
+
+
+def _prime_session(session) -> str:
+    """打开登录页，取 csrftoken 并让会话持有初始 cookie。"""
+    resp = session.get(BASE + BASE_PATH + "/xtgl/login_slogin.html", timeout=20)
+    csrf = _element_value(resp.text or "", "#csrftoken")
+    if not csrf:
+        raise NetworkError("教务登录页没有返回 csrftoken（页面结构可能已变更）")
+    return csrf
+
+
+def _session_authed(html: str) -> bool:
+    """登录请求返回的页面里还有账号输入框，就说明没登进去。"""
+    return 'id="yhm"' not in (html or "") and 'name="yhm"' not in (html or "")
+
+
+def _classify_login_failure(html: str, captcha: str):
+    tips = _element_value(html, "#tips")
+    if tips:
+        if "验证码" in tips:
+            if captcha:
+                raise CaptchaError("验证码错误，请点击图片刷新后重新输入")
+            raise CaptchaRequired("登录已失效，教务系统现在要求输入验证码")
+        raise AccountError(tips)
+    if not captcha and ('id="yzm"' in html or "验证码" in html):
+        raise CaptchaRequired("登录已失效，教务系统现在要求输入验证码")
+    raise AccountError("账号或密码错误，请核对学号与密码后重新登录")
+
+
+def _post_login(session, account: str, password: str, csrf: str, captcha: str = "") -> bool:
+    stamp = int(time.time() * 1000)
+    key_resp = session.get(
+        BASE + BASE_PATH + "/xtgl/login_getPublicKey.html",
+        params={"time": stamp, "_": stamp},
+        timeout=20,
+    )
+    key = key_resp.json()
+    rsa = RsaKey()
+    b64 = Base64()
+    rsa.set_public(b64.b64tohex(key["modulus"]), b64.b64tohex(key["exponent"]))
+    data = {
+        "csrftoken": csrf,
+        "language": "zh_CN",
+        "yhm": account,
+        "mm": b64.hex2b64(rsa.rsa_encrypt(password)),
+    }
+    if captcha:
+        data["yzm"] = captcha
+    resp = session.post(
+        BASE + BASE_PATH + "/xtgl/login_slogin.html",
+        params={"time": stamp},
+        data=data,
+        timeout=25,
+    )
+    html = resp.text or ""
+    if _session_authed(html):
+        return True
+    _classify_login_failure(html, captcha)
+    return False
+
+
+def request_captcha(account: str, password: str) -> str:
+    """抓一张图形验证码（base64 PNG）。返回空串表示教务未启用验证码。"""
+    _probe_network()
+    session = _new_session()
+    csrf = _prime_session(session)
+    stamp = int(time.time() * 1000)
+    resp = session.get(
+        BASE + BASE_PATH + "/kaptcha", params={"time": stamp}, timeout=20
+    )
+    if resp.status_code != 200 or len(resp.content or b"") < 100:
+        return ""
+    _PENDING_LOGIN.pop(account, None)
+    _PENDING_LOGIN[account] = {"session": session, "csrf": csrf, "at": time.time()}
+    return base64.b64encode(resp.content).decode("ascii")
+
+
+def _user_from_cookies(account: str, cookies: str):
+    school = SchoolClient(
+        HOST,
+        port=PORT,
+        ssl=USE_SSL,
+        exist_verify=False,
+        timeout=20,
+        url_endpoints=URL_ENDPOINTS,
+    )
+    return school.user_login_with_cookies(cookies, account=account)
+
+
+def _login(account: str, password: str, captcha: str = ""):
+    if captcha:
+        pending = _PENDING_LOGIN.pop(account, None)
+        if not pending or time.time() - pending["at"] > _PENDING_TTL:
+            raise CaptchaError("验证码已过期，请点击图片刷新后重新输入")
+        session, csrf = pending["session"], pending["csrf"]
+    else:
+        session = _new_session()
+        csrf = _prime_session(session)
+    _post_login(session, account, password, csrf, captcha)
+    cookies = "; ".join("%s=%s" % (c.name, c.value) for c in session.cookies)
+    _save_session(account, cookies)
+    return _user_from_cookies(account, cookies)
+
+
+def get_user(account: str, password: str, captcha: str = ""):
+    """登录并返回用户会话（进程内缓存；无验证码时先试落盘的旧 cookie）。"""
+    account = (account or "").strip()
     user = _USER_CACHE.get(account)
-    if user is None:
-        school = SchoolClient(
-            HOST,
-            port=PORT,
-            ssl=USE_SSL,
-            exist_verify=False,
-            timeout=20,
-            url_endpoints=URL_ENDPOINTS,
-        )
-        user = school.user_login(account.strip(), password)
-        _USER_CACHE[account] = user
+    if user is not None:
+        return user
+    if not captcha:
+        stored = _load_sessions().get(account)
+        if stored:
+            cached = _user_from_cookies(account, stored)
+            if not _probe_login_required(cached):
+                _USER_CACHE[account] = cached
+                return cached
+            _drop_session(account)
+    user = _login(account, password, captcha)
+    _USER_CACHE[account] = user
     return user
 
 
 def invalidate_user(account: str):
+    account = (account or "").strip()
     _USER_CACHE.pop(account, None)
+    _drop_session(account)
 
 
 def _fetch_term_start(user, year: int, term: int) -> str:
@@ -108,6 +285,14 @@ _LOGIN_PAGE_MARKS = ('id="yhm"', 'name="yhm"', "用户登录")
 
 class AccountError(ValueError):
     """账号或密码不被教务系统接受。"""
+
+
+class CaptchaError(ValueError):
+    """验证码不被接受（输错或已过期），重取一张即可，不是密码问题。"""
+
+
+class CaptchaRequired(RuntimeError):
+    """教务要求验证码，但本次没有提供（会话失效需要重新登录时会出现）。"""
 
 
 class NetworkError(RuntimeError):
@@ -201,7 +386,14 @@ def _fetch_user_info(user) -> dict:
         return {}
 
 
-def fetch_schedule(account: str, password: str, year: int, term: int, want_term_start: bool = False) -> str:
+def fetch_schedule(
+    account: str,
+    password: str,
+    year: int,
+    term: int,
+    want_term_start: bool = False,
+    captcha: str = "",
+) -> str:
     """登录并返回归一化课表 JSON；want_term_start 时附带校历开学日期（term_start 字段）。"""
     if not account or not password:
         raise ValueError("账号和密码不能为空")
@@ -210,7 +402,7 @@ def fetch_schedule(account: str, password: str, year: int, term: int, want_term_
     # 不要让它伪装成「账号或密码错误」把本地凭据清掉
     _probe_network()
 
-    user = get_user(account, password)
+    user = get_user(account, password, captcha)
     try:
         schedule = user.get_schedule(
             year=int(year),
@@ -218,10 +410,11 @@ def fetch_schedule(account: str, password: str, year: int, term: int, want_term_
             schedule_time=SCHEDULE_TIME,
         )
     except Exception:
-        # 第一次失败多半是会话过期：清缓存重登一次再试，不要在这里就判密码错
-        # （SDK 的登录页判定很宽松，瞬时失败会被误判成密码不正确，进而把用户踢出去）
+        # 只有会话真的被弹回登录页时才重登；否则（空课表 / 解析失败）保留原始错误
+        if not _probe_login_required(user):
+            raise
         invalidate_user(account)
-        user = get_user(account, password)
+        user = get_user(account, password, captcha)
         try:
             schedule = user.get_schedule(
                 year=int(year),

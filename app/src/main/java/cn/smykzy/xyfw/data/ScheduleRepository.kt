@@ -34,7 +34,22 @@ class ScheduleRepository(
     sealed interface SyncOutcome {
         data class Success(val schedule: CachedSchedule) : SyncOutcome
         /** authFailed：账号/密码不被接受，调用方不能当作「暂时失败」放用户进系统 */
-        data class Failure(val message: String, val authFailed: Boolean = false) : SyncOutcome
+        /** captchaFailed：只是验证码输错/过期，重新取一张即可，不能清凭据 */
+        data class Failure(
+            val message: String,
+            val authFailed: Boolean = false,
+            val captchaFailed: Boolean = false,
+        ) : SyncOutcome
+    }
+
+    /** 图形验证码抓取结果 */
+    sealed interface CaptchaOutcome {
+        /** 拿到验证码图片（base64 PNG），需要用户输入 */
+        data class Image(val png: String) : CaptchaOutcome
+        /** 教务没有启用验证码：直接按无验证码流程登录 */
+        data object Unavailable : CaptchaOutcome
+        /** 取验证码失败（网络 / 教务异常），不继续登录 */
+        data class Failed(val message: String) : CaptchaOutcome
     }
 
     /** 判定是否属于账号或密码不被接受（含会话被教务弹回登录页） */
@@ -42,6 +57,10 @@ class ScheduleRepository(
         raw.contains("账号或密码错误") || raw.contains("用户名或密码") || raw.contains("密码错误") ||
             raw.contains("密码不正确") || raw.contains("该用户不存在") ||
             raw.contains("session 已失效") || raw.contains("session 已过期") || raw.contains("重新登录失败")
+
+    private fun isCaptchaFailure(raw: String): Boolean = raw.contains("验证码错误")
+
+    private fun isCaptchaRequired(raw: String): Boolean = raw.contains("要求输入验证码")
 
     /**
      * 把底层 Python / SDK 的英文异常翻成给用户看的话。
@@ -60,7 +79,10 @@ class ScheduleRepository(
             raw.contains("连不上教务系统") ->
                 "连不上教务系统：校园网可能还没登录认证。请先在浏览器打开一次校园网认证页，" +
                     "或暂时关闭 Wi-Fi 用移动数据后重试"
-            raw.contains("验证码") -> "教务系统要求输入验证码，请先在浏览器登录一次教务系统后再同步"
+            raw.contains("验证码错误") -> "验证码不正确或已过期，请刷新图片后重新输入"
+            raw.contains("要求输入验证码") ->
+                "登录已失效，教务系统现在要求输入验证码，请重新登录"
+            raw.contains("验证码") -> "教务系统要求输入验证码，请重新登录后重试"
             raw.contains("Timeout") || raw.contains("timed out") || raw.contains("timeout") ||
                 raw.contains("Failed to connect") || raw.contains("Unable to resolve host") ||
                 raw.contains("Connection") -> "无法连接教务系统，请检查网络后重试"
@@ -76,6 +98,7 @@ class ScheduleRepository(
     suspend fun sync(
         requested: TermSpec? = null,
         onLog: (String) -> Unit = {},
+        captcha: String? = null,
     ): SyncOutcome = withContext(Dispatchers.IO) {
         val s = settings.first()
         if (s.account.isBlank()) return@withContext SyncOutcome.Failure("尚未绑定账号")
@@ -84,6 +107,7 @@ class ScheduleRepository(
 
         onLog("启动获取引擎…")
         ensurePython()
+        bindSessionStore()
         val bridge = Python.getInstance().getModule("schedule_bridge")
 
         // Saved lastXnm is the last *successful* semester, not the current one. A stale
@@ -98,13 +122,15 @@ class ScheduleRepository(
         // older term used to replace the only cache and make the current semester blank.
         var lastError = ""
         var authFailed = false
+        var captchaFailed = false
         for (candidate in listOf(target)) {
             val wantTermStart = requested == null && candidate == target
             onLog("获取 ${candidate.xnm}-${candidate.xnm + 1} 学年第 ${candidate.term} 学期课表…")
             try {
                 val raw = fetchMutex.withLock {
                     bridge.callAttr(
-                        "fetch_schedule", s.account, password, candidate.xnm, candidate.term, wantTermStart,
+                        "fetch_schedule", s.account, password, candidate.xnm, candidate.term,
+                        wantTermStart, captcha.orEmpty(),
                     ).toJava(String::class.java)
                 }
                 if (raw.isBlank()) throw IllegalStateException("教务系统返回了空课表")
@@ -155,10 +181,44 @@ class ScheduleRepository(
             } catch (e: Exception) {
                 lastError = errorText(e)
                 authFailed = isAuthFailure(e.message.orEmpty())
+                captchaFailed = isCaptchaFailure(e.message.orEmpty())
                 onLog("该学期获取失败：$lastError")
             }
         }
-        SyncOutcome.Failure(lastError.ifBlank { "同步失败，请稍后重试" }, authFailed)
+        SyncOutcome.Failure(
+            lastError.ifBlank { "同步失败，请稍后重试" },
+            authFailed = authFailed,
+            captchaFailed = captchaFailed,
+        )
+    }
+
+    /**
+     * 抓一张图形验证码：教务登录页现在强制验证码，不带 yzm 会被判成密码错误。
+     * 返回 Image 时由界面弹窗让用户输入，再带着验证码去登录。
+     */
+    suspend fun requestCaptcha(account: String, password: String): CaptchaOutcome =
+        withContext(Dispatchers.IO) {
+            if (account.isBlank() || password.isBlank()) return@withContext CaptchaOutcome.Failed("请输入学号和密码")
+            bindSessionStore()
+            runCatching {
+                Python.getInstance().getModule("schedule_bridge")
+                    .callAttr("request_captcha", account, password)
+                    .toJava(String::class.java)
+            }.fold(
+                onSuccess = { png ->
+                    if (png.isNullOrBlank()) CaptchaOutcome.Unavailable else CaptchaOutcome.Image(png)
+                },
+                onFailure = { e -> CaptchaOutcome.Failed(errorText(e)) },
+            )
+        }
+
+    /** 让 Python 侧的会话 cookie 落到 App 私有目录，冷启动可复用，避免每次都弹验证码 */
+    private fun bindSessionStore() {
+        ensurePython()
+        runCatching {
+            val dir = context.filesDir.absolutePath + "/schedule_session.json"
+            Python.getInstance().getModule("schedule_bridge").callAttr("set_session_store", dir)
+        }
     }
 
     /** 会话校验：直接尝试一次课表同步即可（登录包含在同步流程内） */
@@ -295,3 +355,4 @@ class ScheduleRepository(
         }
     }
 }
+

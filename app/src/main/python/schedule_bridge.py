@@ -176,10 +176,10 @@ def _classify_login_failure(html: str, captcha: str):
             if captcha:
                 raise CaptchaError(tips)
             raise CaptchaRequired("登录已失效，教务系统现在要求输入验证码")
-        raise AccountError(tips)
+        raise LoginRejected(tips)
     if not captcha and ('id="yzm"' in html or "验证码" in html):
         raise CaptchaRequired("登录已失效，教务系统现在要求输入验证码")
-    raise AccountError("登录被教务系统拒绝，但没有返回具体原因，请稍后重试")
+    raise LoginRejected("登录被教务系统拒绝，但没有返回具体原因，请稍后重试")
 
 
 def _post_login(session, account: str, password: str, csrf: str, captcha: str = "") -> bool:
@@ -253,8 +253,12 @@ def _login(account: str, password: str, captcha: str = ""):
         csrf = _prime_session(session)
     _post_login(session, account, password, csrf, captcha)
     cookies = "; ".join("%s=%s" % (c.name, c.value) for c in session.cookies)
+    user = _user_from_cookies(account, cookies)
+    # 提交成功不等于真的登进去了：再用需要登录的页面复核一次，密码不对绝不放行
+    if _probe_login_required(user):
+        raise LoginRejected("登录未生效，请核对学号、密码与验证码后重试")
     _save_session(account, cookies)
-    return _user_from_cookies(account, cookies)
+    return user
 
 
 def get_user(account: str, password: str, captcha: str = ""):
@@ -305,6 +309,14 @@ _LOGIN_PAGE_MARKS = ('id="yhm"', 'name="yhm"', "用户登录")
 
 class AccountError(ValueError):
     """账号或密码不被教务系统接受。"""
+
+
+class LoginRejected(ValueError):
+    """教务登录被拒：消息里就是 #tips 的原话，界面原样展示。
+
+    单独一个类型是为了让客户端不必靠关键词猜——凡是被教务拒绝的登录，
+    一律不允许放用户进系统（哪怕课表缓存还在）。
+    """
 
 
 class CaptchaError(ValueError):

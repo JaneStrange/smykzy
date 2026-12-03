@@ -54,18 +54,20 @@ class ScheduleRepository(
 
     /** 判定是否属于账号或密码不被接受（含会话被教务弹回登录页） */
     private fun isAuthFailure(raw: String): Boolean =
-        raw.contains("账号或密码错误") || raw.contains("用户名或密码") || raw.contains("密码错误") ||
+        raw.contains("LoginRejected") || raw.contains("AccountError") ||
+            raw.contains("账号或密码错误") || raw.contains("用户名或密码") || raw.contains("密码错误") ||
             raw.contains("密码不正确") || raw.contains("该用户不存在") ||
             raw.contains("session 已失效") || raw.contains("session 已过期") || raw.contains("重新登录失败")
 
     private fun isCaptchaFailure(raw: String): Boolean =
-        raw.contains("验证码") && !raw.contains("要求输入验证码")
+        raw.contains("CaptchaError") || (raw.contains("验证码") && !raw.contains("要求输入验证码"))
 
-    private fun isCaptchaRequired(raw: String): Boolean = raw.contains("要求输入验证码")
+    private fun isCaptchaRequired(raw: String): Boolean =
+        raw.contains("CaptchaRequired") || raw.contains("要求输入验证码")
 
     /** Chaquopy 抛上来的异常文本形如「ValueError: xxx」，去掉类名只留可读信息 */
     private fun cleanPyMessage(raw: String): String =
-        raw.trim().replace(Regex("""^[A-Za-z_][A-Za-z0-9_.]*Exception:\s*"""), "").trim()
+        raw.trim().replace(Regex("""^[A-Za-z_][A-Za-z0-9_.]*(?:Exception|Error):\s*"""), "").trim()
 
     /**
      * 登录失败时优先展示教务系统返回的原话（#tips / .bg_danger.sl_danger 里的文案），

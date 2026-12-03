@@ -65,9 +65,11 @@ class ScheduleRepository(
     private fun isCaptchaRequired(raw: String): Boolean =
         raw.contains("CaptchaRequired") || raw.contains("要求输入验证码")
 
-    /** Chaquopy 抛上来的异常文本形如「ValueError: xxx」，去掉类名只留可读信息 */
+    /** Chaquopy 抛上来的异常文本形如「ValueError: xxx」/「LoginRejected: xxx」，去掉类名只留可读信息 */
     private fun cleanPyMessage(raw: String): String =
-        raw.trim().replace(Regex("""^[A-Za-z_][A-Za-z0-9_.]*(?:Exception|Error):\s*"""), "").trim()
+        raw.trim()
+            .replace(Regex("""^[A-Za-z_][A-Za-z0-9_.]*(?:Exception|Error|Rejected|Required):\s*"""), "")
+            .trim()
 
     /**
      * 登录失败时优先展示教务系统返回的原话（#tips / .bg_danger.sl_danger 里的文案），
@@ -104,6 +106,7 @@ class ScheduleRepository(
         requested: TermSpec? = null,
         onLog: (String) -> Unit = {},
         captcha: String? = null,
+        forceLogin: Boolean = false,
     ): SyncOutcome = withContext(Dispatchers.IO) {
         val s = settings.first()
         if (s.account.isBlank()) return@withContext SyncOutcome.Failure("尚未绑定账号")
@@ -135,7 +138,7 @@ class ScheduleRepository(
                 val raw = fetchMutex.withLock {
                     bridge.callAttr(
                         "fetch_schedule", s.account, password, candidate.xnm, candidate.term,
-                        wantTermStart, captcha.orEmpty(),
+                        wantTermStart, captcha.orEmpty(), forceLogin,
                     ).toJava(String::class.java)
                 }
                 if (raw.isBlank()) throw IllegalStateException("教务系统返回了空课表")
@@ -216,6 +219,15 @@ class ScheduleRepository(
                 onFailure = { e -> CaptchaOutcome.Failed(errorText(e)) },
             )
         }
+
+    /** 退出登录：把 Python 侧的会话与落盘 cookie 一起清掉，避免旧会话被下次登录复用 */
+    fun clearSession(account: String) {
+        if (account.isBlank()) return
+        runCatching {
+            bindSessionStore()
+            Python.getInstance().getModule("schedule_bridge").callAttr("clear_session", account)
+        }
+    }
 
     /** 让 Python 侧的会话 cookie 落到 App 私有目录，冷启动可复用，避免每次都弹验证码 */
     private fun bindSessionStore() {

@@ -328,7 +328,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         SyncScheduler.ensure(getApplication())
         logTo("连接教务系统，登录账号…")
         // 自动模式（requested=null）：仓库内部按时间定位学期、逐候选回退，并附带校历抓取
-        val outcome = doSync(null, captcha) { msg -> logTo(msg) }
+        // forceLogin：手动登录必须真的用这次填的密码验证一遍，不能复用旧会话
+        val outcome = doSync(null, captcha, forceLogin = true) { msg -> logTo(msg) }
         if (outcome is ScheduleRepository.SyncOutcome.Failure) {
             logTo("获取失败：${outcome.message}")
             when {
@@ -349,8 +350,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 outcome.authFailed -> {
-                    // 密码不对就不能进系统：清掉本地凭据与课表缓存，退回登录页重填
+                    // 密码不对就不能进系统：清掉本地凭据、旧会话与课表缓存，退回登录页重填
+                    val rejectedAccount = pending.account
                     pendingLogin = null
+                    withContext(Dispatchers.IO) { container.repository.clearSession(rejectedAccount) }
                     runCatching { container.settings.logout() }
                     container.cache.clear()
                     reloadSettings()
@@ -361,6 +364,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             fetchLogs = emptyList(), schedule = null,
                             captchaImage = null, captchaHint = null,
                             loginError = outcome.message,
+                            // 学号留在输入框里，方便直接改密码重试（密码不保留）
+                            settings = it.settings.copy(account = rejectedAccount),
                         )
                     }
                 }
@@ -431,7 +436,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun logout() {
         viewModelScope.launch {
+            val account = _state.value.settings.account
             container.backgroundSyncError.value = null
+            withContext(Dispatchers.IO) { container.repository.clearSession(account) }
             container.settings.logout()
             container.cache.clear()
             _state.update {
@@ -553,13 +560,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun doSync(
         term: TermSpec? = null,
         captcha: String? = null,
+        forceLogin: Boolean = false,
         onLog: (String) -> Unit = {},
     ): ScheduleRepository.SyncOutcome {
         if (_state.value.syncing) {
             return ScheduleRepository.SyncOutcome.Failure("已有同步任务在进行")
         }
         _state.update { it.copy(syncing = true, syncMessage = null) }
-        val outcome = container.repository.sync(term, onLog, captcha)
+        val outcome = container.repository.sync(term, onLog, captcha, forceLogin)
         when (outcome) {
             is ScheduleRepository.SyncOutcome.Success -> {
                 container.backgroundSyncError.value = null

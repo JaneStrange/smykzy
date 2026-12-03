@@ -261,20 +261,26 @@ def _login(account: str, password: str, captcha: str = ""):
     return user
 
 
-def get_user(account: str, password: str, captcha: str = ""):
-    """登录并返回用户会话（进程内缓存；无验证码时先试落盘的旧 cookie）。"""
+def get_user(account: str, password: str, captcha: str = "", force_login: bool = False):
+    """登录并返回用户会话。
+
+    默认优先复用进程内会话 / 落盘 cookie（自动更新用）；
+    force_login=True 用于「用户手动登录」：必须拿这次输入的密码重新验证，
+    绝不能用旧会话把密码错误的登录放进来。
+    """
     account = (account or "").strip()
-    user = _USER_CACHE.get(account)
-    if user is not None:
-        return user
-    if not captcha:
-        stored = _load_sessions().get(account)
-        if stored:
-            cached = _user_from_cookies(account, stored)
-            if not _probe_login_required(cached):
-                _USER_CACHE[account] = cached
-                return cached
-            _drop_session(account)
+    if not force_login:
+        user = _USER_CACHE.get(account)
+        if user is not None:
+            return user
+        if not captcha:
+            stored = _load_sessions().get(account)
+            if stored:
+                cached = _user_from_cookies(account, stored)
+                if not _probe_login_required(cached):
+                    _USER_CACHE[account] = cached
+                    return cached
+                _drop_session(account)
     user = _login(account, password, captcha)
     _USER_CACHE[account] = user
     return user
@@ -284,6 +290,11 @@ def invalidate_user(account: str):
     account = (account or "").strip()
     _USER_CACHE.pop(account, None)
     _drop_session(account)
+
+
+def clear_session(account: str):
+    """退出登录：进程内会话与落盘 cookie 一起丢，避免旧会话把错误密码放进来。"""
+    invalidate_user(account)
 
 
 def _fetch_term_start(user, year: int, term: int) -> str:
@@ -425,6 +436,7 @@ def fetch_schedule(
     term: int,
     want_term_start: bool = False,
     captcha: str = "",
+    force_login: bool = False,
 ) -> str:
     """登录并返回归一化课表 JSON；want_term_start 时附带校历开学日期（term_start 字段）。"""
     if not account or not password:
@@ -434,7 +446,7 @@ def fetch_schedule(
     # 不要让它伪装成「账号或密码错误」把本地凭据清掉
     _probe_network()
 
-    user = get_user(account, password, captcha)
+    user = get_user(account, password, captcha, force_login)
     try:
         schedule = user.get_schedule(
             year=int(year),
@@ -446,7 +458,7 @@ def fetch_schedule(
         if not _probe_login_required(user):
             raise
         invalidate_user(account)
-        user = get_user(account, password, captcha)
+        user = get_user(account, password, captcha, force_login)
         try:
             schedule = user.get_schedule(
                 year=int(year),

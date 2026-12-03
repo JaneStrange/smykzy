@@ -174,6 +174,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun bootstrap() = viewModelScope.launch {
         var s = container.settings.first()
+        // 旧系统（Android 13 及以下）拿不到手势拖动进度，开关开着只会直接返回，统一关掉
+        if (s.predictiveBack && !cn.smykzy.xyfw.ui.navigation.PredictiveBackSupport.supported) {
+            container.settings.setPredictiveBack(false)
+            s = container.settings.first()
+        }
         val cached = withContext(Dispatchers.IO) { container.cache.load() }
         if (!s.welcomeInitialized) {
             container.settings.initializeWelcome(s.account.isNotBlank() || cached != null)

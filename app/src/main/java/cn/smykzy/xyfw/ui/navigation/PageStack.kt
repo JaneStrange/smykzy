@@ -27,7 +27,8 @@ enum class PageMotion { STANDARD, WELCOME }
 fun PageStack(stack: List<String>, onBack: () -> Unit, motion: PageMotion = PageMotion.STANDARD,
     content: @Composable (String) -> Unit) {
     val enabled = LocalPageActive.current && stack.size > 1
-    val predictive = LocalPredictiveBack.current
+    // 旧系统拿不到拖动进度，打开开关只会直接返回；此时强制走普通返回，保证手势可用
+    val predictive = LocalPredictiveBack.current && PredictiveBackSupport.supported
     val transition = updateTransition(stack, label = "page-stack")
     val progress = remember { Animatable(0f) }
     var preview by remember { mutableStateOf(false) }

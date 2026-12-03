@@ -191,8 +191,16 @@ fun ProfileScreen(
                     }
                 }
                 ProfilePage.ADVANCED -> {
+                    val predictiveSupported = cn.smykzy.xyfw.ui.navigation.PredictiveBackSupport.supported
                     SettingsSection {
-                        SettingsSwitchItem("预测性返回手势", Icons.Outlined.Swipe, "返回时随手势预览上一页，可取消返回", s.predictiveBack, viewModel::setPredictiveBack)
+                        SettingsSwitchItem(
+                            "预测性返回手势", Icons.Outlined.Swipe,
+                            if (predictiveSupported) "返回时随手势预览上一页，可取消返回"
+                            else cn.smykzy.xyfw.ui.navigation.PredictiveBackSupport.unsupportedReason,
+                            checked = s.predictiveBack && predictiveSupported,
+                            onChange = viewModel::setPredictiveBack,
+                            enabled = predictiveSupported,
+                        )
                     }
                     SettingsHint("教务系统地址与数据来源在「同步与数据 → 教务同步设置」中调整")
                 }

@@ -58,31 +58,34 @@ class ScheduleRepository(
             raw.contains("密码不正确") || raw.contains("该用户不存在") ||
             raw.contains("session 已失效") || raw.contains("session 已过期") || raw.contains("重新登录失败")
 
-    private fun isCaptchaFailure(raw: String): Boolean = raw.contains("验证码错误")
+    private fun isCaptchaFailure(raw: String): Boolean =
+        raw.contains("验证码") && !raw.contains("要求输入验证码")
 
     private fun isCaptchaRequired(raw: String): Boolean = raw.contains("要求输入验证码")
 
+    /** Chaquopy 抛上来的异常文本形如「ValueError: xxx」，去掉类名只留可读信息 */
+    private fun cleanPyMessage(raw: String): String =
+        raw.trim().replace(Regex("""^[A-Za-z_][A-Za-z0-9_.]*Exception:\s*"""), "").trim()
+
     /**
-     * 把底层 Python / SDK 的英文异常翻成给用户看的话。
-     * 教务登录被拒时 SDK 只会抛「账号 xxx 的 session 已失效, 请重新登录」，
-     * 实际原因基本都是账号或密码不对，这里统一成明确的提示。
+     * 登录失败时优先展示教务系统返回的原话（#tips / .bg_danger.sl_danger 里的文案），
+     * 只有网络、会话这类客户端侧的问题才换成能指导操作的说明。
      */
     private fun errorText(e: Throwable): String {
-        val raw = e.message.orEmpty()
+        val raw = cleanPyMessage(e.message.orEmpty())
         return when {
             raw.isBlank() -> "同步失败，请稍后重试"
-            raw.contains("账号或密码错误") || raw.contains("用户名或密码") || raw.contains("密码错误") ||
-                raw.contains("密码不正确") || raw.contains("该用户不存在") ->
-                "账号或密码错误，请核对学号与密码后重新登录"
+            raw.contains("要求输入验证码") ->
+                "登录已失效，教务系统现在要求输入验证码，请重新登录"
+            // 账号密码 / 验证码类：原样呈现教务的提示，不做二次改写
+            raw.contains("验证码") || raw.contains("账号或密码错误") || raw.contains("用户名或密码") ||
+                raw.contains("密码错误") || raw.contains("密码不正确") || raw.contains("该用户不存在") ->
+                raw
             raw.contains("session 已失效") || raw.contains("session 已过期") || raw.contains("重新登录失败") ->
                 "登录已失效，账号或密码可能已变更，请重新输入密码登录"
             raw.contains("连不上教务系统") ->
                 "连不上教务系统：校园网可能还没登录认证。请先在浏览器打开一次校园网认证页，" +
                     "或暂时关闭 Wi-Fi 用移动数据后重试"
-            raw.contains("验证码错误") -> "验证码不正确或已过期，请刷新图片后重新输入"
-            raw.contains("要求输入验证码") ->
-                "登录已失效，教务系统现在要求输入验证码，请重新登录"
-            raw.contains("验证码") -> "教务系统要求输入验证码，请重新登录后重试"
             raw.contains("Timeout") || raw.contains("timed out") || raw.contains("timeout") ||
                 raw.contains("Failed to connect") || raw.contains("Unable to resolve host") ||
                 raw.contains("Connection") -> "无法连接教务系统，请检查网络后重试"

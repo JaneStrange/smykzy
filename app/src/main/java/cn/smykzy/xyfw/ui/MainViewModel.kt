@@ -342,7 +342,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             firstFetchActive = false, firstFetchFailed = false,
                             fetchLogs = emptyList(), schedule = null,
                             captchaImage = (next as? ScheduleRepository.CaptchaOutcome.Image)?.png,
-                            captchaHint = "验证码不正确或已过期，请重新输入",
+                            // 提示用教务返回的原话
+                            captchaHint = outcome.message,
                             loginError = (next as? ScheduleRepository.CaptchaOutcome.Failed)?.message,
                         )
                     }

@@ -135,6 +135,25 @@ def _element_value(html: str, selector: str) -> str:
         return ""
 
 
+def _tips_text(html: str) -> str:
+    """提取教务登录页的错误提示原话。
+
+    正方 V9 的错误提示就挂在 `<p id="tips" class="bg_danger sl_danger">`，
+    由 JS 在提交失败后填文案；这里原样取出，不要自己改写成通用话术。
+    """
+    try:
+        from pyquery import PyQuery as pq
+
+        doc = pq(html)
+        for selector in ("#tips", ".bg_danger.sl_danger", "#dlktsxx", ".alert-danger"):
+            text = " ".join((doc(selector).text() or "").split())
+            if text:
+                return text
+    except Exception:
+        pass
+    return ""
+
+
 def _prime_session(session) -> str:
     """打开登录页，取 csrftoken 并让会话持有初始 cookie。"""
     resp = session.get(BASE + BASE_PATH + "/xtgl/login_slogin.html", timeout=20)
@@ -150,16 +169,17 @@ def _session_authed(html: str) -> bool:
 
 
 def _classify_login_failure(html: str, captcha: str):
-    tips = _element_value(html, "#tips")
+    # 教务页面 #tips（class="bg_danger sl_danger"）里的文案就是官方提示，原样抛给上层
+    tips = _tips_text(html)
     if tips:
         if "验证码" in tips:
             if captcha:
-                raise CaptchaError("验证码错误，请点击图片刷新后重新输入")
+                raise CaptchaError(tips)
             raise CaptchaRequired("登录已失效，教务系统现在要求输入验证码")
         raise AccountError(tips)
     if not captcha and ('id="yzm"' in html or "验证码" in html):
         raise CaptchaRequired("登录已失效，教务系统现在要求输入验证码")
-    raise AccountError("账号或密码错误，请核对学号与密码后重新登录")
+    raise AccountError("登录被教务系统拒绝，但没有返回具体原因，请稍后重试")
 
 
 def _post_login(session, account: str, password: str, csrf: str, captcha: str = "") -> bool:

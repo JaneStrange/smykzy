@@ -110,22 +110,36 @@ internal fun CourseManagement(state: MainUiState, model: MainViewModel) {
     val courses = state.schedule?.courses.orEmpty().sortedWith(compareBy({ it.dayOfWeek }, { it.startPeriod }))
     val custom = state.settings.customCourses
     val hidden = state.settings.hiddenCourses
+    val deleted = state.settings.deletedCourses
     var pendingDelete by remember { mutableStateOf<cn.smykzy.xyfw.data.model.CustomCourse?>(null) }
-    SettingsHint("教务课程隐藏仅影响本地显示，不影响同步数据")
-    if (hidden.isNotEmpty()) TextButton(onClick = model::restoreAllCourses) { Text("恢复全部隐藏课程") }
+    var pendingSyncedDelete by remember { mutableStateOf<cn.smykzy.xyfw.data.model.CourseBlock?>(null) }
+    SettingsHint("隐藏只是从课表上过滤；删除会把这门课从课表和桌面组件移除，均可随时恢复，不影响教务数据")
+    if (hidden.isNotEmpty() || deleted.isNotEmpty()) {
+        TextButton(onClick = model::restoreAllCourses) { Text("恢复全部已隐藏 / 已删除课程") }
+    }
     if (courses.isEmpty() && custom.isEmpty()) SettingsHint(if (state.syncing || state.backgroundSyncing) "正在同步课程…" else "暂无课程数据，可先同步或在首页添加课程")
     if (courses.isNotEmpty()) SettingsSection("教务课程 · ${courses.size} 项") {
         courses.forEach { course ->
+            val isDeleted = course.stableKey in deleted
             val isHidden = course.stableKey in hidden
+            val dimmed = isDeleted || isHidden
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(course.name, color = if (isHidden) InkGray else InkDark, fontSize = 14.sp,
-                        textDecoration = if (isHidden) TextDecoration.LineThrough else null)
+                    Text(
+                        course.name + if (isDeleted) "（已删除）" else if (isHidden) "（已隐藏）" else "",
+                        color = if (dimmed) InkGray else InkDark, fontSize = 14.sp,
+                        textDecoration = if (dimmed) TextDecoration.LineThrough else null,
+                    )
                     val day = listOf("一", "二", "三", "四", "五", "六", "日").getOrElse(course.dayOfWeek - 1) { "?" }
                     Text("周$day 第${course.startPeriod}-${course.endPeriod}节 · ${course.place.ifBlank { "待定" }} · ${course.teacher.ifBlank { "—" }} · ${course.weeksText}",
                         color = InkGray, fontSize = 11.sp, lineHeight = 16.sp)
                 }
-                TextButton(onClick = { model.toggleCourseHidden(course.stableKey) }) { Text(if (isHidden) "显示" else "隐藏") }
+                if (isDeleted) {
+                    TextButton(onClick = { model.restoreCourse(course.stableKey) }) { Text("恢复") }
+                } else {
+                    TextButton(onClick = { model.toggleCourseHidden(course.stableKey) }) { Text(if (isHidden) "显示" else "隐藏") }
+                    TextButton(onClick = { pendingSyncedDelete = course }) { Text("删除", color = DangerFg) }
+                }
             }
         }
     }
@@ -144,5 +158,11 @@ internal fun CourseManagement(state: MainUiState, model: MainViewModel) {
         AlertDialog(onDismissRequest = { pendingDelete = null }, title = { Text("删除手动课程？") },
             text = { Text(course.name) }, confirmButton = { TextButton(onClick = { model.removeCustomCourse(course); pendingDelete = null }) { Text("删除", color = DangerFg) } },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } }, containerColor = CardWhite)
+    }
+    pendingSyncedDelete?.let { course ->
+        AlertDialog(onDismissRequest = { pendingSyncedDelete = null }, title = { Text("删除这门课？") },
+            text = { Text("${course.name}\n\n只从本机课表和桌面组件移除，教务数据不受影响，可在课程管理里恢复。") },
+            confirmButton = { TextButton(onClick = { model.deleteCourse(course.stableKey); pendingSyncedDelete = null }) { Text("删除", color = DangerFg) } },
+            dismissButton = { TextButton(onClick = { pendingSyncedDelete = null }) { Text("取消") } }, containerColor = CardWhite)
     }
 }

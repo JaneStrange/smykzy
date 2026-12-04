@@ -58,13 +58,7 @@ internal fun ProfileEditors(editor: String?, settings: AppSettings, start: Local
             }
         }, confirmButton = { TextButton(onClick = dismiss) { Text("关闭") } }, containerColor = CardWhite)
     }
-    if (editor == "url") {
-        var url by rememberSaveable { mutableStateOf(settings.baseUrl) }
-        AlertDialog(onDismissRequest = dismiss, title = { Text("教务系统地址") }, text = {
-            OutlinedTextField(url, { url = it }, singleLine = true, placeholder = { Text("https://jwxt.xxx.edu.cn") })
-        }, confirmButton = { TextButton(onClick = { model.setBaseUrl(url.trim().removeSuffix("/")); dismiss() }) { Text("保存") } },
-            dismissButton = { TextButton(onClick = dismiss) { Text("取消") } }, containerColor = CardWhite)
-    }
+    // 教务系统地址已固定为 smykzy.cn:8003，不再提供修改入口
 }
 
 @Composable

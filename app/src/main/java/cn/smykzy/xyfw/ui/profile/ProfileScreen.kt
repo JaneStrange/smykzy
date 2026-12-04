@@ -167,18 +167,26 @@ fun ProfileScreen(
                     state.transferMessage?.let { SettingsHint(it, error = it.contains("失败") || it.contains("还没有")) }
                     SettingsSection {
                         SettingsSwitchItem("自动更新课程表", Icons.Outlined.Sync,
-                            "启动时自动同步，并每 ${SyncScheduler.PERIOD_HOURS} 小时后台更新", s.autoSync, viewModel::setAutoSync, divider = true)
+                            if (s.offlineMode) "离线模式已禁用自动同步"
+                            else "启动时自动同步，并每 ${SyncScheduler.PERIOD_HOURS} 小时后台更新",
+                            checked = s.autoSync && !s.offlineMode, onChange = viewModel::setAutoSync,
+                            enabled = !s.offlineMode, divider = true)
                         SettingsItem("教务同步设置", Icons.Outlined.School, divider = true) { go(ProfilePage.TEACHING_SYNC) }
                         SettingsItem("课程表洞察", Icons.Outlined.Insights, "课程异动 · 课表统计") { go(ProfilePage.INSIGHTS) }
                     }
                 }
                 ProfilePage.TEACHING_SYNC -> {
                     SettingsSection {
-                        SettingsValue("同步账号", maskAccount(s.account)); SettingsValue("数据来源", "正方教务系统")
-                        SettingsItem("教务系统地址", Icons.Outlined.Language, value = hostOf(s.baseUrl)) { editor = "url" }
+                        SettingsValue("同步账号", if (s.offlineMode) "离线模式（不连接教务）" else maskAccount(s.account))
+                        SettingsValue("数据来源", "正方教务系统")
+                        SettingsValue("系统地址", "http://smykzy.cn:8003")
                     }
-                    SettingsHint("同步使用已有教务账户和课表引擎，自动更新频率由现有后台任务管理。")
-                    SettingsHint("当前学校适配引擎固定连接 smykzy.cn:8003（三明医学科技职业学院正方教务）；地址设置保留原有保存行为，修改不会切换学校适配。")
+                    if (s.offlineMode) {
+                        SettingsHint("当前为离线模式：不登录教务系统，也不自动同步；课程可在首页手动添加，或从课表文件导入。")
+                    } else {
+                        SettingsHint("同步使用已有教务账户和课表引擎，自动更新频率由现有后台任务管理。")
+                        SettingsHint("教务系统地址固定为 smykzy.cn:8003（三明医学科技职业学院正方教务），不可修改。")
+                    }
                 }
                 ProfilePage.XUEXITONG -> XuexitongAccountPage(xuexitong, xuexitongModel)
                 ProfilePage.APP -> {
@@ -202,7 +210,7 @@ fun ProfileScreen(
                             enabled = predictiveSupported,
                         )
                     }
-                    SettingsHint("教务系统地址与数据来源在「同步与数据 → 教务同步设置」中调整")
+                    SettingsHint("教务系统地址固定为 smykzy.cn:8003，不提供修改入口")
                 }
                 ProfilePage.ABOUT -> AboutPage(
                     openLicenses = { go(ProfilePage.LICENSES) },
@@ -230,4 +238,3 @@ fun ProfileScreen(
     }
 }
 
-private fun hostOf(url: String) = runCatching { java.net.URI(url).host ?: url }.getOrDefault(url)

@@ -52,11 +52,13 @@ import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -260,7 +262,7 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
     val courseStatus = remember(nowClock, courses, settings) {
         computeCourseStatus(
             courses = courses,
-            hidden = settings.hiddenCourses,
+            hidden = settings.excludedCourses,
             today = TermCalculator.today(),
             now = nowClock,
             termStart = termStart,
@@ -625,6 +627,7 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
         var noteEditorOpen by remember(course.stableKey) { mutableStateOf(false) }
         // 查看与编辑分两层：点笔记先看（大图/全文），要改再点笔进编辑器
         var noteView by remember(course.stableKey) { mutableStateOf<CourseNote?>(null) }
+        var confirmDelete by remember(course.stableKey) { mutableStateOf(false) }
         val courseNotes = state.courseNotes.filter { it.course == course.name }
         // 详情页在「查看/编辑」开着时收起：两层 BottomSheet 叠在一起，下层卡片会透上来，
         // 看起来像渲染错位；关掉上层（保存/返回）详情页会原样回来
@@ -640,6 +643,23 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
                 },
                 onOpenNote = { noteView = it },
                 onToggleNoteDone = { viewModel.setCourseNoteDone(it.id, !it.done) },
+                onDeleteCourse = { confirmDelete = true },
+            )
+        }
+        if (confirmDelete) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text("删除这门课？") },
+                text = { Text("${course.name}\n\n只从本机课表和桌面组件移除，教务数据不受影响，可在「同步与数据 → 课表课程」里恢复。") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDelete = false
+                        detailCourse = null
+                        viewModel.deleteCourse(course.stableKey)
+                    }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+                containerColor = SheetColor,
             )
         }
         noteView?.let { viewed ->
@@ -704,7 +724,7 @@ private fun WeekAnimatedGrid(
         label = "weekSlide",
     ) { week ->
         val ws = TermCalculator.weekStart(termStart, week)
-        val wc = courses.filter { it.coversWeek(week) && it.stableKey !in settings.hiddenCourses }
+        val wc = courses.filter { it.coversWeek(week) && it.stableKey !in settings.excludedCourses }
         val we = ws.plusDays(6)
         val dow = today.takeIf { !it.isBefore(ws) && !it.isAfter(we) }
         val listScroll = rememberScrollState()
@@ -834,6 +854,7 @@ private fun CourseDetailSheet(
     onAddNote: () -> Unit,
     onOpenNote: (CourseNote) -> Unit,
     onToggleNoteDone: (CourseNote) -> Unit,
+    onDeleteCourse: () -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -890,6 +911,14 @@ private fun CourseDetailSheet(
                 onOpen = onOpenNote,
                 onToggleDone = onToggleNoteDone,
             )
+
+            Spacer(Modifier.height(10.dp))
+            TextButton(
+                onClick = onDeleteCourse,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("删除这门课", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            }
         }
     }
 }

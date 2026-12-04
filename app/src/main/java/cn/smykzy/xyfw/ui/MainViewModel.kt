@@ -200,7 +200,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 schedule = schedule,
             )
         }
-        if (s.account.isNotBlank()) {
+        if (s.account.isNotBlank() && !s.offlineMode) {
             SyncScheduler.ensure(getApplication())
             if (s.autoSync) sync()
         }
@@ -246,20 +246,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private data class PendingLogin(
         val account: String,
         val password: String,
-        val baseUrl: String,
         val remember: Boolean,
     )
 
     /** 登录到一半（等用户填验证码）时暂存的凭据，不写进任何持久化存储 */
     private var pendingLogin: PendingLogin? = null
 
-    fun login(account: String, password: String, baseUrl: String, remember: Boolean) {
+    fun login(account: String, password: String, remember: Boolean) {
         if (_state.value.loginBusy || _state.value.firstFetchActive || _state.value.syncing) return
         if (account.isBlank() || password.isBlank()) {
             _state.update { it.copy(loginError = "请输入学号和密码") }
             return
         }
-        val pending = PendingLogin(account, password, baseUrl, remember)
+        // 离线体验账号：直接进本地模式，绝不请求教务系统
+        if (isOfflineCredential(account, password)) {
+            pendingLogin = null
+            viewModelScope.launch { enterOfflineMode() }
+            return
+        }
+        val pending = PendingLogin(account, password, remember)
         pendingLogin = pending
         _state.update { it.copy(loginBusy = true, loginError = null, captchaHint = null) }
         viewModelScope.launch {
@@ -316,7 +321,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun startLogin(pending: PendingLogin, captcha: String?) {
         container.settings.saveCredentials(
-            pending.account, pending.password.takeIf { pending.remember }, pending.baseUrl, pending.remember,
+            pending.account, pending.password.takeIf { pending.remember }, pending.remember,
         )
         container.cache.clear()
         val s = container.settings.first()
@@ -444,17 +449,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val account = _state.value.settings.account
             container.backgroundSyncError.value = null
             withContext(Dispatchers.IO) { container.repository.clearSession(account) }
+            SyncScheduler.cancel(getApplication())
             container.settings.logout()
             container.cache.clear()
             _state.update {
                 MainUiState(
                     bootstrapped = true,
                     loggedIn = false,
-                    settings = it.settings.copy(account = "", passwordEnc = ""),
+                    settings = it.settings.copy(account = "", passwordEnc = "", offlineMode = false),
                 )
             }
             refreshWidgets()
         }
+    }
+
+    // ------------------------------------------------------------ 离线模式
+
+    /** 离线体验账号判定（不区分大小写，密码固定） */
+    private fun isOfflineCredential(account: String, password: String): Boolean =
+        account.trim().equals(cn.smykzy.xyfw.data.local.OFFLINE_ACCOUNT, ignoreCase = true) &&
+            password == cn.smykzy.xyfw.data.local.OFFLINE_PASSWORD
+
+    /**
+     * 进入离线模式：不请求教务系统、不需要验证码，自动同步强制关闭，
+     * 只展示本地缓存与手动添加的课程。
+     */
+    private suspend fun enterOfflineMode() {
+        _state.update {
+            it.copy(loginBusy = true, loginError = null, captchaImage = null, captchaHint = null)
+        }
+        container.backgroundSyncError.value = null
+        SyncScheduler.cancel(getApplication())
+        container.settings.enterOfflineMode()
+        val s = container.settings.first()
+        val term = TermCalculator.autoTerm(today)
+        val cached = withContext(Dispatchers.IO) { container.cache.load() }
+        _state.update {
+            it.copy(
+                loggedIn = true, loginBusy = false,
+                captchaImage = null, captchaHint = null,
+                settings = s, term = term,
+                week = TermCalculator.weekOf(termStartOf(s, term), today).coerceIn(1, s.termWeeks),
+                schedule = cached,
+                firstFetchActive = false, firstFetchFailed = false, fetchLogs = emptyList(),
+                syncMessage = "离线模式：未连接教务系统，自动同步已关闭",
+            )
+        }
+        refreshWidgets()
     }
 
     // ------------------------------------------------------------ 课表文件 导出 / 导入
@@ -578,6 +619,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.syncing) {
             return ScheduleRepository.SyncOutcome.Failure("已有同步任务在进行")
         }
+        // 离线模式不碰教务系统：直接回提示，不发任何网络请求
+        if (container.settings.first().offlineMode) {
+            _state.update { it.copy(syncing = false, syncMessage = "离线模式未连接教务系统，无法同步") }
+            return ScheduleRepository.SyncOutcome.Failure("离线模式未连接教务系统")
+        }
         _state.update { it.copy(syncing = true, syncMessage = null) }
         val outcome = container.repository.sync(term, onLog, captcha, forceLogin)
         when (outcome) {
@@ -640,7 +686,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAutoSync(value: Boolean) {
         viewModelScope.launch {
-            container.settings.setAutoSync(value)
+            // 离线模式不允许打开自动同步
+            val enabled = if (_state.value.settings.offlineMode) false else value
+            container.settings.setAutoSync(enabled)
             reloadSettings()
         }
     }
@@ -653,13 +701,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // 先落内存偏好，界面立即切换；随后写入设置供冷启动读取。
         cn.smykzy.xyfw.ui.theme.ThemePreference.mode = mode
         viewModelScope.launch { container.settings.setThemeMode(mode.stored) }
-    }
-
-    fun setBaseUrl(value: String) {
-        viewModelScope.launch {
-            container.settings.setBaseUrl(value.trim())
-            reloadSettings()
-        }
     }
 
     fun setTermStartEpochDay(value: Long) {
@@ -705,6 +746,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 删除一门教务课程：课表与桌面组件不再显示，可在「课程管理」恢复 */
+    fun deleteCourse(key: String) {
+        viewModelScope.launch {
+            val s = container.settings.first()
+            container.settings.setDeletedCourses(s.deletedCourses + key)
+            if (key in s.hiddenCourses) container.settings.setHiddenCourses(s.hiddenCourses - key)
+            reloadSettings()
+        }
+    }
+
+    /** 恢复一门被删除的课程 */
+    fun restoreCourse(key: String) {
+        viewModelScope.launch {
+            val s = container.settings.first()
+            container.settings.setDeletedCourses(s.deletedCourses - key)
+            reloadSettings()
+        }
+    }
+
     /** 统计页：设置课程标签（类型/学分/硬核） */
     fun setCourseMeta(fullName: String, meta: cn.smykzy.xyfw.data.model.CourseMeta) = viewModelScope.launch {
         container.settings.setCourseMeta(fullName, meta)
@@ -729,10 +789,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         reloadSettings()
     }
 
-    /** 恢复全部被隐藏的课程 */
+    /** 恢复全部被隐藏 / 被删除的课程 */
     fun restoreAllCourses() {
         viewModelScope.launch {
             container.settings.setHiddenCourses(emptySet())
+            container.settings.setDeletedCourses(emptySet())
             reloadSettings()
         }
     }

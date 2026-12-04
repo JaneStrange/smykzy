@@ -117,7 +117,7 @@ object WidgetData {
             val w = TermCalculator.weekOf(termStart, day)
             if (w < 1 || w > settings.termWeeks) return emptyList()
             return schedule.courses.asSequence()
-                .filter { it.dayOfWeek == day.dayOfWeek.value && w in it.weeks && it.stableKey !in settings.hiddenCourses }
+                .filter { it.dayOfWeek == day.dayOfWeek.value && w in it.weeks && it.stableKey !in settings.excludedCourses }
                 .mapNotNull { c ->
                     val st = pts.getOrNull(c.startPeriod - 1)?.let { LocalTime.of(it.startHour, it.startMinute) }
                         ?: return@mapNotNull null

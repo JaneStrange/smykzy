@@ -124,8 +124,6 @@ internal fun TeachingLoginForm(viewModel: MainViewModel, submitLabel: String = "
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var remember by rememberSaveable { mutableStateOf(true) }
-    var advanced by rememberSaveable { mutableStateOf(false) }
-    var baseUrl by rememberSaveable { mutableStateOf(state.settings.baseUrl) }
 
     Column(
         Modifier
@@ -141,7 +139,7 @@ internal fun TeachingLoginForm(viewModel: MainViewModel, submitLabel: String = "
             placeholder = { Text("请输入学号", color = InkGray) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
             modifier = Modifier.fillMaxWidth(),
             colors = focusColors(),
         )
@@ -184,30 +182,19 @@ internal fun TeachingLoginForm(viewModel: MainViewModel, submitLabel: String = "
             Text("记住密码并自动更新课表", fontSize = 13.sp, color = InkMid)
         }
 
-        TextButton(onClick = { advanced = !advanced }) {
-            Text(
-                if (advanced) "收起服务器设置" else "服务器设置",
-                fontSize = 12.sp,
-                color = InkGray,
-            )
-        }
-        AnimatedVisibility(visible = advanced) {
-            OutlinedTextField(
-                value = baseUrl,
-                onValueChange = { baseUrl = it },
-                label = { Text("教务系统地址", fontSize = 12.sp, color = InkMid) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-                colors = focusColors(),
-            )
-        }
+        Text(
+            "没有教务账号？可用离线账号 no-online / 123456 进入离线模式（不连接学校教务，自动同步关闭）。",
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = InkGray,
+            modifier = Modifier.padding(top = 6.dp),
+        )
 
         Spacer(Modifier.height(14.dp))
 
         Button(
             onClick = {
-                viewModel.login(account.trim(), password, baseUrl.trim(), remember)
+                viewModel.login(account.trim(), password, remember)
             },
             enabled = !state.loginBusy,
             shape = RoundedCornerShape(24.dp),

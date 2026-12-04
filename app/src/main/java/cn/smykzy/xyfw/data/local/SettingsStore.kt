@@ -24,7 +24,12 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
+/** 教务系统地址固定，不再允许用户修改 */
 const val DEFAULT_BASE_URL = "http://smykzy.cn:8003"
+
+/** 离线体验账号：登录时不连接教务系统，自动同步强制关闭 */
+const val OFFLINE_ACCOUNT = "no-online"
+const val OFFLINE_PASSWORD = "123456"
 
 data class AppSettings(
     val account: String = "",
@@ -32,6 +37,8 @@ data class AppSettings(
     val baseUrl: String = DEFAULT_BASE_URL,
     val rememberPassword: Boolean = true,
     val autoSync: Boolean = true,
+    /** 离线模式：不连接教务系统，仅使用本地课表与手动课程 */
+    val offlineMode: Boolean = false,
     val predictiveBack: Boolean = false,
     /** 外观：system / light / dark */
     val themeMode: String = "system",
@@ -52,6 +59,8 @@ data class AppSettings(
     val showWeekend: Boolean = true,
     /** 本地隐藏的课程（stableKey 集合，仅影响显示，不影响同步数据） */
     val hiddenCourses: Set<String> = emptySet(),
+    /** 本地删除的课程（stableKey 集合，课表/桌面组件不再显示，可从课程管理恢复） */
+    val deletedCourses: Set<String> = emptySet(),
     /** 桌面 Widget 课程显示简称（课名→简称） */
     val nameOverrides: Map<String, String> = emptyMap(),
     /** 每门课的本地标签：类型 / 学分 / 硬核标记（统计页画像用） */
@@ -84,6 +93,9 @@ data class AppSettings(
         else runCatching {
             json.decodeFromString(ListSerializer(PeriodTime.serializer()), periodTimesJson)
         }.getOrDefault(defaultPeriodTimes())
+
+    /** 课表里不该出现的课程：被隐藏的 + 被删除的 */
+    val excludedCourses: Set<String> get() = hiddenCourses + deletedCourses
 }
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -102,6 +114,7 @@ class SettingsStore(private val context: Context) {
         val baseUrl = stringPreferencesKey("base_url")
         val rememberPassword = booleanPreferencesKey("remember_password")
         val autoSync = booleanPreferencesKey("auto_sync")
+        val offlineMode = booleanPreferencesKey("offline_mode")
         val predictiveBack = booleanPreferencesKey("predictive_back")
     val themeMode = stringPreferencesKey("theme_mode")
         val welcomeInitialized = booleanPreferencesKey("welcome_initialized")
@@ -117,6 +130,7 @@ class SettingsStore(private val context: Context) {
         val termWeeks = intPreferencesKey("term_weeks")
         val showWeekend = booleanPreferencesKey("show_weekend")
         val hiddenCourses = stringPreferencesKey("hidden_courses_json")
+        val deletedCourses = stringPreferencesKey("deleted_courses_json")
         val nameOverrides = stringPreferencesKey("name_overrides_json")
         val courseMeta = stringPreferencesKey("course_meta_json")
         val tuitionFee = intPreferencesKey("tuition_fee")
@@ -130,9 +144,10 @@ class SettingsStore(private val context: Context) {
         AppSettings(
             account = p[Keys.account].orEmpty(),
             passwordEnc = p[Keys.passwordEnc].orEmpty(),
-            baseUrl = p[Keys.baseUrl]?.takeIf { it.isNotBlank() } ?: DEFAULT_BASE_URL,
+            baseUrl = DEFAULT_BASE_URL,
             rememberPassword = p[Keys.rememberPassword] ?: true,
             autoSync = p[Keys.autoSync] ?: true,
+            offlineMode = p[Keys.offlineMode] ?: false,
             predictiveBack = p[Keys.predictiveBack] ?: false,
             themeMode = p[Keys.themeMode] ?: "system",
             welcomeInitialized = p[Keys.welcomeInitialized] ?: false,
@@ -148,6 +163,10 @@ class SettingsStore(private val context: Context) {
             termWeeks = (p[Keys.termWeeks] ?: 20).coerceIn(4, 30),
             showWeekend = p[Keys.showWeekend] ?: true,
             hiddenCourses = p[Keys.hiddenCourses]
+                ?.let { raw -> runCatching { json.decodeFromString(HIDDEN_SERIALIZER, raw) }.getOrNull() }
+                ?.toSet()
+                ?: emptySet(),
+            deletedCourses = p[Keys.deletedCourses]
                 ?.let { raw -> runCatching { json.decodeFromString(HIDDEN_SERIALIZER, raw) }.getOrNull() }
                 ?.toSet()
                 ?: emptySet(),
@@ -212,7 +231,7 @@ class SettingsStore(private val context: Context) {
         it[Keys.welcomeStep] = 0
     }
 
-    suspend fun saveCredentials(account: String, password: String?, baseUrl: String, remember: Boolean) {
+    suspend fun saveCredentials(account: String, password: String?, remember: Boolean) {
         context.dataStore.edit { p ->
             p[Keys.account] = account
             if (password != null && remember) {
@@ -220,12 +239,23 @@ class SettingsStore(private val context: Context) {
             } else {
                 p.remove(Keys.passwordEnc)
             }
-            p[Keys.baseUrl] = baseUrl
+            p[Keys.baseUrl] = DEFAULT_BASE_URL
             p[Keys.rememberPassword] = remember
+            p[Keys.offlineMode] = false
         }
     }
 
-    suspend fun setBaseUrl(value: String) = context.dataStore.edit { it[Keys.baseUrl] = value }
+    /** 进入离线模式：只留账号标记，不保存密码，自动同步强制关闭 */
+    suspend fun enterOfflineMode() = context.dataStore.edit { p ->
+        p[Keys.account] = OFFLINE_ACCOUNT
+        p.remove(Keys.passwordEnc)
+        p[Keys.baseUrl] = DEFAULT_BASE_URL
+        p[Keys.autoSync] = false
+        p[Keys.offlineMode] = true
+    }
+
+    suspend fun setOfflineMode(value: Boolean) = context.dataStore.edit { it[Keys.offlineMode] = value }
+
     suspend fun setAutoSync(value: Boolean) = context.dataStore.edit { it[Keys.autoSync] = value }
     suspend fun setPredictiveBack(value: Boolean) = context.dataStore.edit { it[Keys.predictiveBack] = value }
     suspend fun setThemeMode(value: String) = context.dataStore.edit { it[Keys.themeMode] = value }
@@ -264,6 +294,12 @@ class SettingsStore(private val context: Context) {
     suspend fun setHiddenCourses(hidden: Set<String>) = context.dataStore.edit {
         if (hidden.isEmpty()) it.remove(Keys.hiddenCourses)
         else it[Keys.hiddenCourses] = json.encodeToString(HIDDEN_SERIALIZER, hidden.toList())
+    }
+
+    /** 删除的课程（stableKey 集合）：本地不再显示，可从课程管理恢复 */
+    suspend fun setDeletedCourses(deleted: Set<String>) = context.dataStore.edit {
+        if (deleted.isEmpty()) it.remove(Keys.deletedCourses)
+        else it[Keys.deletedCourses] = json.encodeToString(HIDDEN_SERIALIZER, deleted.toList())
     }
 
     /** 设置课程标签（类型/学分/硬核） */
@@ -331,6 +367,7 @@ class SettingsStore(private val context: Context) {
     suspend fun logout() = context.dataStore.edit {
         it.remove(Keys.account)
         it.remove(Keys.passwordEnc)
+        it.remove(Keys.offlineMode)
         it.remove(Keys.lastXnm)
         it.remove(Keys.lastTerm)
         it.remove(Keys.lastSyncAt)

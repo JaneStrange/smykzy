@@ -63,7 +63,7 @@ class SyncWorker(
         val container = app.container
         val s = runCatching { container.settings.first() }.getOrNull()
             ?: return Result.retry()
-        if (!s.autoSync || s.account.isBlank() || s.passwordEnc.isBlank()) {
+        if (!s.autoSync || s.offlineMode || s.account.isBlank() || s.passwordEnc.isBlank()) {
             return Result.success()
         }
         container.backgroundSyncError.value = null
@@ -94,5 +94,10 @@ object SyncScheduler {
             ExistingPeriodicWorkPolicy.KEEP,
             request,
         )
+    }
+
+    /** 离线模式 / 退出登录：停掉已排的周期同步，避免后台白跑 */
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
     }
 }

@@ -9,8 +9,11 @@ import kotlinx.serialization.json.Json
 /**
  * 课表文件的导出 / 导入。
  *
- * 文件只装课表：学期、抓取时间、课程列表。姓名 / 学号 / 学院 / 专业等个人信息
+ * 导出的文件只装课表：学期、抓取时间、课程列表。姓名 / 学号 / 学院 / 专业等个人信息
  * 一个字段都不写，导出的文件可以直接发给别人。
+ *
+ * 导入则宽容一些：文件里若带了学生信息（旧版备份、别人手工整理的文件），
+ * 一并读出来交给上层使用；没带就留空，由上层沿用本机当前登录的学生。
  *
  * 外层 format/version 方便以后升级；导入还兼容旧备份（裸 CachedSchedule、带 student 的旧格式）。
  */
@@ -65,6 +68,8 @@ object ScheduleTransfer {
     fun decode(text: String): Result<CachedSchedule> = runCatching {
         val trimmed = text.trim()
         require(trimmed.startsWith("{")) { "不是有效的课表文件" }
+        // 文件里若自带学生信息，原样读出来（不含则不写），由上层决定用不用
+        var student = StudentInfo()
         val body: ScheduleBody = runCatching {
             json.decodeFromString(Payload.serializer(), trimmed).schedule
         }.getOrElse {
@@ -73,6 +78,7 @@ object ScheduleTransfer {
                 json.decodeFromString(CachedSchedule.serializer(), trimmed)
             }.getOrNull()
             if (cached != null) {
+                student = cached.student.normalized()
                 ScheduleBody(cached.xnm, cached.term, cached.fetchedAt, cached.courses)
             } else {
                 json.decodeFromString(ScheduleBody.serializer(), trimmed)
@@ -94,9 +100,19 @@ object ScheduleTransfer {
             xnm = body.xnm,
             term = body.term,
             fetchedAt = body.fetchedAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
-            // 身份不进文件，也不从文件里读：导入后仍用本机登录的那个学生
-            student = StudentInfo(),
+            // 文件带学生信息就带上，没带留空，由上层补本机登录的那个
+            student = student,
             courses = courses,
         )
     }
+
+    /** 去掉首尾空白，避免 JSON 里夹了空格影响判空 */
+    private fun StudentInfo.normalized(): StudentInfo = copy(
+        name = name.trim(),
+        studentId = studentId.trim(),
+        className = className.trim(),
+        department = department.trim(),
+        major = major.trim(),
+        grade = grade.trim(),
+    )
 }

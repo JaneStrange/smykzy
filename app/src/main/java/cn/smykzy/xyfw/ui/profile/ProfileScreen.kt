@@ -157,10 +157,10 @@ fun ProfileScreen(
                 ProfilePage.SYNC -> {
                     SyncSummary(state, viewModel::refresh)
                     SettingsSection("课表文件") {
-                        SettingsItem("导出课程表", Icons.Outlined.Upload, "保存为 JSON 文件，可备份或换机导入", divider = true) {
+                        SettingsItem("导出课程表", Icons.Outlined.Upload, "保存为 JSON 文件，不含个人信息，可直接分享", divider = true) {
                             exportLauncher.launch(viewModel.exportFileName())
                         }
-                        SettingsItem("导入课程表", Icons.Outlined.Download, "从导出的 JSON 文件恢复，不联网") {
+                        SettingsItem("导入课程表", Icons.Outlined.Download, "从 JSON 文件恢复，文件带学生信息则一并导入") {
                             importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
                         }
                     }

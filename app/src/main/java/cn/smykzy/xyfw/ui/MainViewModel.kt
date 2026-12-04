@@ -501,12 +501,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             imported.fold(
                 onSuccess = { fileSchedule ->
-                    // 文件不带学生信息（也不采信），身份保留本机当前登录的那个
+                    // 文件带学生信息就导入文件里的；没带则沿用本机当前登录的那个
+                    val fileStudent = fileSchedule.student
+                        .takeIf { it.name.isNotBlank() || it.studentId.isNotBlank() }
                     val localStudent = _state.value.schedule?.student
                         ?.takeIf { it.name.isNotBlank() || it.studentId.isNotBlank() }
                         ?: withContext(Dispatchers.IO) { container.cache.load()?.student }
                             ?.takeIf { it.name.isNotBlank() || it.studentId.isNotBlank() }
-                    val schedule = fileSchedule.copy(student = localStudent ?: fileSchedule.student)
+                    val schedule = fileSchedule.copy(student = fileStudent ?: localStudent ?: fileSchedule.student)
                     withContext(Dispatchers.IO) { container.cache.save(schedule) }
                     runCatching {
                         container.settings.setLastSync(schedule.xnm, schedule.term, schedule.fetchedAt)
@@ -518,7 +520,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             week = TermCalculator.weekOf(termStartOf(it.settings, term), today),
                             schedule = schedule,
                             syncMessage = null,
-                            transferMessage = "已导入 ${schedule.courses.size} 门课程（${term.label}）",
+                            transferMessage = buildString {
+                                append("已导入 ${schedule.courses.size} 门课程（${term.label}）")
+                                val who = fileStudent?.name?.takeIf { it.isNotBlank() }
+                                    ?: fileStudent?.studentId?.takeIf { it.isNotBlank() }
+                                if (who != null) append("，含学生信息：$who")
+                            },
                         )
                     }
                     refreshWidgets()

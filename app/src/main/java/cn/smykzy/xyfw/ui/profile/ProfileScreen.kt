@@ -59,8 +59,11 @@ fun ProfileScreen(
     ) { uri: Uri? -> uri?.let(viewModel::importSchedule) }
     val s = state.settings
     val student = state.schedule?.student
-    val name = student?.name?.takeIf { it.isNotBlank() } ?: s.account.ifBlank { "当前用户" }
-    val studentId = student?.studentId?.takeIf { it.isNotBlank() } ?: s.account
+    val offline = s.offlineMode
+    val name = student?.name?.takeIf { it.isNotBlank() }
+        ?: if (offline) "离线用户" else s.account.ifBlank { "当前用户" }
+    val studentId = student?.studentId?.takeIf { it.isNotBlank() }
+        ?: if (offline) "" else s.account
     val term = state.term ?: TermCalculator.autoTerm()
     val start = viewModel.termStartOf(s, term)
     val today = TermCalculator.today()
@@ -85,7 +88,7 @@ fun ProfileScreen(
                         StudentAvatar(name)
                         Column(Modifier.weight(1f)) {
                             Text(name, color = InkDark, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text("学号 ${studentId.ifBlank { "暂无信息" }}", color = InkGray, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                            Text(if (offline) "离线模式 · 不连接教务系统" else "学号 ${studentId.ifBlank { "暂无信息" }}", color = InkGray, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                         }
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = InkGray)
                     }
@@ -104,7 +107,7 @@ fun ProfileScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StudentAvatar(name, large = true)
                         Text(name, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = InkDark)
-                        Text("学号 ${studentId.ifBlank { "暂无信息" }}", color = InkGray, fontSize = 13.sp)
+                        Text(if (offline) "离线模式 · 不连接教务系统" else "学号 ${studentId.ifBlank { "暂无信息" }}", color = InkGray, fontSize = 13.sp)
                     }
                     SettingsSection {
                         SettingsItem("个人信息", Icons.Outlined.Person, divider = true) { go(ProfilePage.PERSONAL_INFO) }
@@ -126,10 +129,12 @@ fun ProfileScreen(
                 }
                 ProfilePage.TEACHING_ACCOUNT -> {
                     SettingsSection {
-                        SettingsValue("账号", maskAccount(s.account)); SettingsValue("账户状态", if (state.loggedIn) "已绑定" else "未绑定")
-                        SettingsValue("同步凭据", if (s.passwordEnc.isNotBlank()) "已加密保存" else "未保存，自动同步不可用")
+                        SettingsValue("账号", if (offline) "离线模式" else maskAccount(s.account))
+                        SettingsValue("账户状态", if (offline) "离线（不连接教务）" else if (state.loggedIn) "已绑定" else "未绑定")
+                        SettingsValue("同步凭据", if (offline) "不适用" else if (s.passwordEnc.isNotBlank()) "已加密保存" else "未保存，自动同步不可用")
                     }
-                    SettingsHint("更换当前用户请返回个人账户退出后重新登录；学习通账户独立保存。")
+                    SettingsHint(if (offline) "离线模式不会登录教务系统，退出后可用教务账号重新登录。"
+                        else "更换当前用户请返回个人账户退出后重新登录；学习通账户独立保存。")
                 }
                 ProfilePage.SCHEDULE -> {
                     SettingsSection {

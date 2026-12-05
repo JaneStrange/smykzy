@@ -650,7 +650,7 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
             AlertDialog(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text("删除这门课？") },
-                text = { Text("${course.name}\n\n只从本机课表和桌面组件移除，教务数据不受影响，可在「同步与数据 → 课表课程」里恢复。") },
+                text = { Text("${course.name}\n\n只从本机课表和桌面组件移除，教务数据不受影响。") },
                 confirmButton = {
                     TextButton(onClick = {
                         confirmDelete = false

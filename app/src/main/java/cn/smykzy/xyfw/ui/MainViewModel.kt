@@ -542,7 +542,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             imported.fold(
                 onSuccess = { fileSchedule ->
-                    // 文件带学生信息就导入文件里的；没带则沿用本机当前登录的那个
+                    // 文件带学生信息就以文件为准（覆盖本机显示的身份）；
+                    // 文件没带才沿用本机缓存里的学生
                     val fileStudent = fileSchedule.student
                         .takeIf { it.name.isNotBlank() || it.studentId.isNotBlank() }
                     val localStudent = _state.value.schedule?.student
@@ -554,11 +555,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching {
                         container.settings.setLastSync(schedule.xnm, schedule.term, schedule.fetchedAt)
                     }
+                    // 离线模式没有教务账号：用文件里的学号顶掉占位账号，个人页/个人信息全部显示文件内的人
+                    if (_state.value.settings.offlineMode) {
+                        val importedId = fileStudent?.studentId?.takeIf { it.isNotBlank() }
+                        if (importedId != null) runCatching { container.settings.setDisplayAccount(importedId) }
+                    }
                     val term = TermSpec(schedule.xnm, schedule.term)
+                    val latest = container.settings.first()
                     _state.update {
                         it.copy(
+                            settings = latest,
                             term = term,
-                            week = TermCalculator.weekOf(termStartOf(it.settings, term), today),
+                            week = TermCalculator.weekOf(termStartOf(latest, term), today),
                             schedule = schedule,
                             syncMessage = null,
                             transferMessage = buildString {
@@ -746,21 +754,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 删除一门教务课程：课表与桌面组件不再显示，可在「课程管理」恢复 */
+    /** 删除一门教务课程：课表与桌面组件不再显示，删除后不再回到课表 */
     fun deleteCourse(key: String) {
         viewModelScope.launch {
             val s = container.settings.first()
             container.settings.setDeletedCourses(s.deletedCourses + key)
             if (key in s.hiddenCourses) container.settings.setHiddenCourses(s.hiddenCourses - key)
-            reloadSettings()
-        }
-    }
-
-    /** 恢复一门被删除的课程 */
-    fun restoreCourse(key: String) {
-        viewModelScope.launch {
-            val s = container.settings.first()
-            container.settings.setDeletedCourses(s.deletedCourses - key)
             reloadSettings()
         }
     }
@@ -789,11 +788,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         reloadSettings()
     }
 
-    /** 恢复全部被隐藏 / 被删除的课程 */
-    fun restoreAllCourses() {
+    /** 恢复全部被隐藏的课程（删除的课程不在此列） */
+    fun restoreHiddenCourses() {
         viewModelScope.launch {
             container.settings.setHiddenCourses(emptySet())
-            container.settings.setDeletedCourses(emptySet())
             reloadSettings()
         }
     }

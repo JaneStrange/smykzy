@@ -182,14 +182,6 @@ internal fun TeachingLoginForm(viewModel: MainViewModel, submitLabel: String = "
             Text("记住密码并自动更新课表", fontSize = 13.sp, color = InkMid)
         }
 
-        Text(
-            "没有教务账号？可用离线账号 no-online / 123456 进入离线模式（不连接学校教务，自动同步关闭）。",
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            color = InkGray,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-
         Spacer(Modifier.height(14.dp))
 
         Button(

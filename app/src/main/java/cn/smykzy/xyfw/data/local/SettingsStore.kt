@@ -59,7 +59,7 @@ data class AppSettings(
     val showWeekend: Boolean = true,
     /** 本地隐藏的课程（stableKey 集合，仅影响显示，不影响同步数据） */
     val hiddenCourses: Set<String> = emptySet(),
-    /** 本地删除的课程（stableKey 集合，课表/桌面组件不再显示，可从课程管理恢复） */
+    /** 本地删除的课程（stableKey 集合，课表/桌面组件不再显示，删除后不回列表） */
     val deletedCourses: Set<String> = emptySet(),
     /** 桌面 Widget 课程显示简称（课名→简称） */
     val nameOverrides: Map<String, String> = emptyMap(),
@@ -256,6 +256,9 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setOfflineMode(value: Boolean) = context.dataStore.edit { it[Keys.offlineMode] = value }
 
+    /** 只改展示用账号：离线模式导入带学生信息的课表后，用文件里的学号覆盖占位账号 */
+    suspend fun setDisplayAccount(account: String) = context.dataStore.edit { it[Keys.account] = account }
+
     suspend fun setAutoSync(value: Boolean) = context.dataStore.edit { it[Keys.autoSync] = value }
     suspend fun setPredictiveBack(value: Boolean) = context.dataStore.edit { it[Keys.predictiveBack] = value }
     suspend fun setThemeMode(value: String) = context.dataStore.edit { it[Keys.themeMode] = value }
@@ -296,7 +299,7 @@ class SettingsStore(private val context: Context) {
         else it[Keys.hiddenCourses] = json.encodeToString(HIDDEN_SERIALIZER, hidden.toList())
     }
 
-    /** 删除的课程（stableKey 集合）：本地不再显示，可从课程管理恢复 */
+    /** 删除的课程（stableKey 集合）：本地不再显示，也不在课程管理里出现 */
     suspend fun setDeletedCourses(deleted: Set<String>) = context.dataStore.edit {
         if (deleted.isEmpty()) it.remove(Keys.deletedCourses)
         else it[Keys.deletedCourses] = json.encodeToString(HIDDEN_SERIALIZER, deleted.toList())
@@ -373,3 +376,4 @@ class SettingsStore(private val context: Context) {
         it.remove(Keys.lastSyncAt)
     }
 }
+

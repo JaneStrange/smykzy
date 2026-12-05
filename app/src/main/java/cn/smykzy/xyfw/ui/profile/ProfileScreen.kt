@@ -63,7 +63,7 @@ fun ProfileScreen(
     val name = student?.name?.takeIf { it.isNotBlank() }
         ?: if (offline) "离线用户" else s.account.ifBlank { "当前用户" }
     val studentId = student?.studentId?.takeIf { it.isNotBlank() }
-        ?: if (offline) "" else s.account
+        ?: s.account.takeIf { it.isNotBlank() && !it.equals(cn.smykzy.xyfw.data.local.OFFLINE_ACCOUNT, true) }.orEmpty()
     val term = state.term ?: TermCalculator.autoTerm()
     val start = viewModel.termStartOf(s, term)
     val today = TermCalculator.today()
@@ -88,7 +88,7 @@ fun ProfileScreen(
                         StudentAvatar(name)
                         Column(Modifier.weight(1f)) {
                             Text(name, color = InkDark, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text(if (offline) "离线模式 · 不连接教务系统" else "学号 ${studentId.ifBlank { "暂无信息" }}", color = InkGray, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                            Text(if (studentId.isNotBlank()) "学号 $studentId" else if (offline) "离线模式 · 不连接教务系统" else "学号 暂无信息", color = InkGray, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                         }
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = InkGray)
                     }
@@ -107,7 +107,7 @@ fun ProfileScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StudentAvatar(name, large = true)
                         Text(name, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = InkDark)
-                        Text(if (offline) "离线模式 · 不连接教务系统" else "学号 ${studentId.ifBlank { "暂无信息" }}", color = InkGray, fontSize = 13.sp)
+                        Text(if (studentId.isNotBlank()) "学号 $studentId" else if (offline) "离线模式 · 不连接教务系统" else "学号 暂无信息", color = InkGray, fontSize = 13.sp)
                     }
                     SettingsSection {
                         SettingsItem("个人信息", Icons.Outlined.Person, divider = true) { go(ProfilePage.PERSONAL_INFO) }
@@ -184,13 +184,11 @@ fun ProfileScreen(
                     SettingsSection {
                         SettingsValue("同步账号", if (s.offlineMode) "离线模式（不连接教务）" else maskAccount(s.account))
                         SettingsValue("数据来源", "正方教务系统")
-                        SettingsValue("系统地址", "http://smykzy.cn:8003")
                     }
                     if (s.offlineMode) {
                         SettingsHint("当前为离线模式：不登录教务系统，也不自动同步；课程可在首页手动添加，或从课表文件导入。")
                     } else {
                         SettingsHint("同步使用已有教务账户和课表引擎，自动更新频率由现有后台任务管理。")
-                        SettingsHint("教务系统地址固定为 smykzy.cn:8003（三明医学科技职业学院正方教务），不可修改。")
                     }
                 }
                 ProfilePage.XUEXITONG -> XuexitongAccountPage(xuexitong, xuexitongModel)
@@ -215,7 +213,6 @@ fun ProfileScreen(
                             enabled = predictiveSupported,
                         )
                     }
-                    SettingsHint("教务系统地址固定为 smykzy.cn:8003，不提供修改入口")
                 }
                 ProfilePage.ABOUT -> AboutPage(
                     openLicenses = { go(ProfilePage.LICENSES) },
@@ -242,4 +239,5 @@ fun ProfileScreen(
         }
     }
 }
+
 

@@ -17,8 +17,8 @@ android {
         applicationId = "cn.smykzy.xyfw"
         minSdk = 26
         targetSdk = 36
-        versionCode = 33
-        versionName = "1.2.22"
+        versionCode = 34
+        versionName = "1.2.23"
 
         // 「检查更新」指向的 GitHub 仓库：换定制仓库时只改这两行，代码里不再硬编码。
         buildConfigField("String", "UPDATE_REPO_OWNER", "\"JaneStrange\"")
@@ -171,6 +171,7 @@ tasks.matching { it.name.endsWith("PythonRequirements") }.configureEach {
         }
     }
 }
+
 
 
 

@@ -1,0 +1,32 @@
+{
+    "format": "smykzy.schedule",
+    "version": 1,
+    "exportedAt": 1796409019895,
+    "schedule": {
+        "xnm": 2026,
+        "term": 1,
+        "fetchedAt": 1796322051361,
+        "student": {
+            "name": "陈欣怡",
+            "studentId": "261060223",
+            "className": "26机械2班",
+            "department": "工程学院",
+            "major": "机械制造及自动化(460104)",
+            "grade": "2026"
+        },
+        "courses": [
+            {
+                "name": "英语1",
+                "place": "职-教学楼B楼305",
+                "teacher": "林为香外聘",
+                "campus": "生态新城园区",
+                "dayOfWeek": 1,
+                "startPeriod": 1,
+                "endPeriod": 2,
+                "weeks": [5, 6, 7, 8],
+                "weeksText": "5-8周",
+                "className": "26机械2班"
+            }
+        ]
+    }
+}

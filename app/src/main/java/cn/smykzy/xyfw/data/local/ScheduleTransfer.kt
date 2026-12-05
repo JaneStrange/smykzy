@@ -28,21 +28,39 @@ object ScheduleTransfer {
         encodeDefaults = true
     }
 
-    /** 文件里的课表体，故意不含 student */
+    /** 导出用的课表体，故意不含 student */
     @Serializable
-    private data class ScheduleBody(
+    private data class ExportBody(
         val xnm: Int = 0,
         val term: Int = 1,
         val fetchedAt: Long = 0L,
         val courses: List<CourseBlock> = emptyList(),
     )
 
+    /** 导入用的课表体：兼容旧版把 student 写在 schedule 里的文件（1.2.2x 之前导出的就是这种） */
     @Serializable
-    private data class Payload(
+    private data class ImportBody(
+        val xnm: Int = 0,
+        val term: Int = 1,
+        val fetchedAt: Long = 0L,
+        val student: StudentInfo = StudentInfo(),
+        val courses: List<CourseBlock> = emptyList(),
+    )
+
+    @Serializable
+    private data class ExportPayload(
         val format: String = FORMAT,
         val version: Int = VERSION,
         val exportedAt: Long = 0L,
-        val schedule: ScheduleBody,
+        val schedule: ExportBody,
+    )
+
+    @Serializable
+    private data class ImportPayload(
+        val format: String = FORMAT,
+        val version: Int = VERSION,
+        val exportedAt: Long = 0L,
+        val schedule: ImportBody,
     )
 
     /** 默认文件名：smykzy-schedule-2026-2027-1.json */
@@ -53,10 +71,10 @@ object ScheduleTransfer {
 
     /** 导出只带课表，学生姓名 / 学号 / 学院等一律不写进文件 */
     fun encode(schedule: CachedSchedule): String = json.encodeToString(
-        Payload.serializer(),
-        Payload(
+        ExportPayload.serializer(),
+        ExportPayload(
             exportedAt = System.currentTimeMillis(),
-            schedule = ScheduleBody(
+            schedule = ExportBody(
                 xnm = schedule.xnm,
                 term = schedule.term,
                 fetchedAt = schedule.fetchedAt,
@@ -68,10 +86,10 @@ object ScheduleTransfer {
     fun decode(text: String): Result<CachedSchedule> = runCatching {
         val trimmed = text.trim()
         require(trimmed.startsWith("{")) { "不是有效的课表文件" }
-        // 文件里若自带学生信息，原样读出来（不含则不写），由上层决定用不用
+        // 文件里若自带学生信息，原样读出来（不含则留空），由上层决定用不用
         var student = StudentInfo()
-        val body: ScheduleBody = runCatching {
-            json.decodeFromString(Payload.serializer(), trimmed).schedule
+        val body: ImportBody = runCatching {
+            json.decodeFromString(ImportPayload.serializer(), trimmed).schedule
         }.getOrElse {
             // 兼容旧备份：整个文件就是 CachedSchedule（带 student），或直接是课表体
             val cached = runCatching {
@@ -79,11 +97,13 @@ object ScheduleTransfer {
             }.getOrNull()
             if (cached != null) {
                 student = cached.student.normalized()
-                ScheduleBody(cached.xnm, cached.term, cached.fetchedAt, cached.courses)
+                ImportBody(cached.xnm, cached.term, cached.fetchedAt, StudentInfo(), cached.courses)
             } else {
-                json.decodeFromString(ScheduleBody.serializer(), trimmed)
+                json.decodeFromString(ImportBody.serializer(), trimmed)
             }
         }
+        // 标准格式（format=smykzy.schedule）里 student 放在 schedule 内，这里一并取出
+        if (student.name.isBlank() && student.studentId.isBlank()) student = body.student.normalized()
         require(body.xnm > 0) { "文件缺少学期信息" }
         val courses = body.courses
             .filter { it.name.isNotBlank() && it.dayOfWeek in 1..7 }

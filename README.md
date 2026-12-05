@@ -6,7 +6,7 @@
 
 <p align="center"><strong>课表、通知、一卡通，一个 App 搞定。</strong></p>
 
-<p align="center">最新版本 <strong>1.2.22</strong>（versionCode 33） · <a href="https://github.com/JaneStrange/smykzy/releases/latest">下载 APK</a> · <a href="https://github.com/JaneStrange/smykzy/releases">全部版本</a></p>
+<p align="center">最新版本 <strong>1.2.23</strong>（versionCode 34） · <a href="https://github.com/JaneStrange/smykzy/releases/latest">下载 APK</a> · <a href="https://github.com/JaneStrange/smykzy/releases">全部版本</a></p>
 
 三明医科院是三明医学科技职业学院学生的校园服务客户端，可以查看与自动同步课程表、汇总学习通通知与待办、给课程记笔记，并提供易校园（校园卡）、校趣多（校园网）、驿点餐（食堂点餐）等第三方服务的统一入口。
 
@@ -179,7 +179,7 @@ Copy-Item .\keystore.properties.example .\keystore.properties
 
 正式发布版使用 `timetable-release.jks`（别名 `smykzy`，RSA 2048，SHA-256 `25ded1539de0af16d0fb102076750d8d6adc15ff1b649d9fb5776362ead10f3d`），证书 DN 为 `CN=JaneStrange, OU=Android, O=smykzy, L=Sanming, ST=Fujian, C=CN`。密钥库与 `keystore.properties` 均不入库（已在 `.gitignore` 中），自行构建请使用自己的密钥签名。
 
-Release 构建开启 R8 混淆与资源压缩，仅包含 `arm64-v8a`，1.2.22 产物约 28.7 MB。正式签名与此前的调试签名不兼容，从调试包切换必须卸载重装。
+Release 构建开启 R8 混淆与资源压缩，仅包含 `arm64-v8a`，1.2.23 产物约 28.7 MB。正式签名与此前的调试签名不兼容，从调试包切换必须卸载重装。
 
 ### 测试
 
@@ -216,6 +216,7 @@ vendor/             随仓库提供的教务 SDK 与许可证
 本项目基于 [Youwu](https://github.com/f3ngka0/youwu) 的 MIT 许可版本改造（上游版权归 Youwu contributors），第三方组件许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 - 项目主页：https://github.com/JaneStrange/smykzy
+
 
 
 

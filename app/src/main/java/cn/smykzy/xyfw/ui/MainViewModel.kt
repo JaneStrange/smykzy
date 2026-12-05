@@ -560,6 +560,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val importedId = fileStudent?.studentId?.takeIf { it.isNotBlank() }
                         if (importedId != null) runCatching { container.settings.setDisplayAccount(importedId) }
                     }
+                    // 导入即以文件为准：文件里出现的课，之前的删除记录要清掉，否则删过的课再也导不回来
+                    val importedKeys = schedule.courses.map { it.stableKey }.toSet()
+                    val deletedBefore = container.settings.first().deletedCourses
+                    if (deletedBefore.any { it in importedKeys }) {
+                        runCatching { container.settings.setDeletedCourses(deletedBefore - importedKeys) }
+                    }
                     val term = TermSpec(schedule.xnm, schedule.term)
                     val latest = container.settings.first()
                     _state.update {

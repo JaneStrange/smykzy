@@ -15,6 +15,7 @@
         <package android:name="com.chaoxing.mobile" />
         <package android:name="cn.com.yunma.school.app" />
         <package android:name="com.tencent.mm" />
+        <package android:name="com.eg.android.AlipayGphone" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />

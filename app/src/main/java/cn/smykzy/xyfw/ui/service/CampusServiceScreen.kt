@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Shower
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Text
@@ -134,6 +135,19 @@ private fun CampusServiceHome(
         }
     }
 
+    // 胖乖生活挂在支付宝里：热水、直饮水、洗衣机都是扫设备二维码进小程序结算
+    val openAlipayMiniProgram: (String, String) -> Unit = { name, label ->
+        when {
+            !context.isPackageInstalled(CampusApps.ALIPAY) ->
+                toast = "未安装支付宝，无法打开${label}小程序"
+
+            context.launchAlipay() ->
+                toast = "支付宝已打开：扫设备上的二维码，或首页搜索「${name}」进入小程序"
+
+            else -> toast = "打开支付宝失败"
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().background(appBackground()).statusBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -191,6 +205,16 @@ private fun CampusServiceHome(
             )
         }
 
+        SettingsSection("宿舍生活") {
+            SettingsItem(
+                "胖乖生活",
+                Icons.Outlined.Shower,
+                "宿舍热水、直饮水、洗衣机与吹风机；扫设备二维码取水，支付宝免密结算",
+                value = "支付宝小程序",
+                onClick = { openAlipayMiniProgram("胖乖生活", "胖乖生活") },
+            )
+        }
+
         SettingsSection("桌面") {
             SettingsItem(
                 "下一节课小组件",
@@ -202,9 +226,9 @@ private fun CampusServiceHome(
         }
 
         if (!yxyLoggedIn) {
-            SettingsHint("易校园支持站内登录查余额；校趣多、驿点餐仍在各自的 App / 小程序里登录。")
+            SettingsHint("易校园支持站内登录查余额；校趣多、驿点餐、胖乖生活仍在各自的 App / 小程序里登录。")
         }
-        SettingsHint("易校园由正元智慧 / 云马智慧提供，校趣多由卓智网络提供，驿点餐由新大陆国通星驿提供，均与学校无关，服务条款以对方为准。")
+        SettingsHint("易校园由正元智慧 / 云马智慧提供，校趣多由卓智网络提供，驿点餐由新大陆国通星驿提供，胖乖生活由杭州企鹅科技提供，均与学校无关，服务条款以对方为准。")
     }
 
     // 提前预热一次余额，让卡片起手就有数字（失败静默，进页再看具体错误）

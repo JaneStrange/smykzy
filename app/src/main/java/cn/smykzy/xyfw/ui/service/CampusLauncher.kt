@@ -40,6 +40,16 @@ internal object CampusApps {
      */
     const val YI_DIAN_CAN_NAME = "驿点餐"
 
+    /**
+     * 胖乖生活（杭州企鹅科技）：宿舍热水、直饮水、洗衣机、吹风机，
+     * 只有 App 和支付宝小程序，结算走支付宝免密代扣。
+     */
+    const val PANG_GUAI_NAME = "胖乖生活"
+    const val PANG_GUAI_WEB = "https://www.penguin-smart.com"
+
+    /** 支付宝：胖乖生活的小程序宿主，取水 / 洗衣都是扫设备码进小程序结算 */
+    const val ALIPAY = "com.eg.android.AlipayGphone"
+
     /** 微信：校趣多、驿点餐都只在小程序里，统一走微信 */
     const val WEIXIN = "com.tencent.mm"
 
@@ -72,6 +82,20 @@ internal fun Context.launchWeixin(): Boolean {
     }
     if (runCatching { startActivity(intent); true }.getOrDefault(false)) return true
     return launchPackage(CampusApps.WEIXIN)
+}
+
+/**
+ * 拉起支付宝。
+ *
+ * 胖乖生活的小程序挂在支付宝里，但小程序不能由第三方 App 直接指定打开，
+ * 这里只负责把支付宝拉起来（首页或扫一扫），后续点哪由用户自己决定。
+ * 优先包名启动，失败再走 alipays scheme。
+ */
+internal fun Context.launchAlipay(): Boolean {
+    if (launchPackage(CampusApps.ALIPAY)) return true
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("alipays://platformapi/startapp"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return runCatching { startActivity(intent); true }.getOrDefault(false)
 }
 
 /**

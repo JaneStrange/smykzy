@@ -135,16 +135,15 @@ private fun CampusServiceHome(
         }
     }
 
-    // 胖乖生活挂在支付宝里：热水、直饮水、洗衣机都是扫设备二维码进小程序结算
-    val openAlipayMiniProgram: (String, String) -> Unit = { name, label ->
+    // 胖乖生活直接拉官方 App，扫设备二维码取水 / 洗衣
+    val openPangGuaiApp: (String, String) -> Unit = { name, label ->
         when {
-            !context.isPackageInstalled(CampusApps.ALIPAY) ->
-                toast = "未安装支付宝，无法打开${label}小程序"
+            !context.isPackageInstalled(CampusApps.PANG_GUAI) ->
+                toast = "未安装${label}，可在应用商店搜索「${name}」安装"
 
-            context.launchAlipay() ->
-                toast = "支付宝已打开：扫设备上的二维码，或首页搜索「${name}」进入小程序"
+            context.launchPackage(CampusApps.PANG_GUAI) -> Unit
 
-            else -> toast = "打开支付宝失败"
+            else -> toast = "打开${label}失败"
         }
     }
 
@@ -209,9 +208,9 @@ private fun CampusServiceHome(
             SettingsItem(
                 "胖乖生活",
                 Icons.Outlined.Shower,
-                "宿舍热水、直饮水、洗衣机与吹风机；扫设备二维码取水，支付宝免密结算",
-                value = "支付宝小程序",
-                onClick = { openAlipayMiniProgram("胖乖生活", "胖乖生活") },
+                "宿舍热水、直饮水、洗衣机与吹风机；点开直接进 App，扫设备二维码取水结算",
+                value = "App",
+                onClick = { openPangGuaiApp("胖乖生活", "胖乖生活") },
             )
         }
 

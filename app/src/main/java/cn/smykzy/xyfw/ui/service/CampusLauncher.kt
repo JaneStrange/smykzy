@@ -41,8 +41,8 @@ internal object CampusApps {
     const val YI_DIAN_CAN_NAME = "驿点餐"
 
     /**
-     * 胖乖生活（杭州企鹅科技）：宿舍热水、直饮水、洗衣机、吹风机，
-     * 官方 App 包名 com.qiekj.user，扫设备二维码即可取水 / 洗衣。
+     * 胖乖生活（杭州企鹅科技）：官方 App 包名 com.qiekj.user。
+     * 学校这边只用它的宿舍洗衣机，扫机身二维码下单，热水 / 饮水 / 吹风机不在本应用入口内。
      */
     const val PANG_GUAI = "com.qiekj.user"
     const val PANG_GUAI_NAME = "胖乖生活"

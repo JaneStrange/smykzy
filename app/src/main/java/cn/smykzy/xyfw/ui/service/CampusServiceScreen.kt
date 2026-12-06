@@ -135,7 +135,7 @@ private fun CampusServiceHome(
         }
     }
 
-    // 胖乖生活直接拉官方 App，扫设备二维码取水 / 洗衣
+    // 胖乖生活只接洗衣机：直接拉官方 App，扫洗衣机上的二维码下单
     val openPangGuaiApp: (String, String) -> Unit = { name, label ->
         when {
             !context.isPackageInstalled(CampusApps.PANG_GUAI) ->
@@ -204,11 +204,11 @@ private fun CampusServiceHome(
             )
         }
 
-        SettingsSection("宿舍生活") {
+        SettingsSection("宿舍洗衣") {
             SettingsItem(
                 "胖乖生活",
                 Icons.Outlined.Shower,
-                "宿舍热水、直饮水、洗衣机与吹风机；点开直接进 App，扫设备二维码取水结算",
+                "宿舍洗衣机；点开直接进 App，扫洗衣机上的二维码下单",
                 value = "App",
                 onClick = { openPangGuaiApp("胖乖生活", "胖乖生活") },
             )

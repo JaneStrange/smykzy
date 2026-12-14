@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import cn.smykzy.xyfw.R
-import cn.smykzy.xyfw.data.yxy.YxyApi
 import cn.smykzy.xyfw.data.yxy.YxyStore
 import cn.smykzy.xyfw.ui.navigation.PageStack
 import cn.smykzy.xyfw.ui.profile.SettingsHint
@@ -51,13 +49,11 @@ import cn.smykzy.xyfw.widget.WidgetGuideDialog
 import cn.smykzy.xyfw.ui.theme.InkDark
 import cn.smykzy.xyfw.ui.theme.InkMid
 import cn.smykzy.xyfw.ui.theme.appBackground
-import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
  * 校园服务：第三方校园服务入口。
  *
- * 易校园走站内接口（登录后直接显示校园卡余额，见 [YxyScreen]）；
+ * 易校园走站内接口（登录后显示易校园档案，余额需在官方 App 查看，见 [YxyScreen]）；
  * 校趣多、驿点餐仍然只是入口跳转 —— 前者要微信 code 换 token，后者只有小程序。
  */
 @Composable
@@ -65,7 +61,7 @@ fun CampusServiceScreen() {
     val context = LocalContext.current
     val store = remember { YxyStore(context) }
     val stack = remember { mutableStateListOf(PAGE_HOME) }
-    // 从易校园页返回时 +1，让首页重新读一次登录态与余额
+    // 从易校园页返回时 +1，让首页重新读一次登录态
     var tick by remember { mutableStateOf(0) }
 
     PageStack(
@@ -108,10 +104,8 @@ private fun CampusServiceHome(
     var toast by remember { mutableStateOf<String?>(null) }
     var showYidiancanQr by remember { mutableStateOf(false) }
     var showWidgetGuide by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val store = remember { YxyStore(context) }
     val yxyLoggedIn = remember(tick) { store.loggedIn }
-    var yxyBalance by remember(tick) { mutableStateOf(store.balance) }
 
     LaunchedEffect(Unit) { installed = context.isPackageInstalled(CampusApps.YI_XIAO_YUAN) }
     LaunchedEffect(toast) {
@@ -163,13 +157,9 @@ private fun CampusServiceHome(
             SettingsItem(
                 "易校园",
                 Icons.Outlined.CreditCard,
-                if (yxyLoggedIn) "校园卡余额、消费明细；已在本机登录，点开直接查余额"
-                else "校园卡余额、充值、消费明细，学费 / 电费 / 水费缴纳；可站内登录查询",
-                value = when {
-                    yxyLoggedIn && yxyBalance >= 0 -> "¥" + String.format(Locale.CHINA, "%.2f", yxyBalance)
-                    yxyLoggedIn -> "已登录"
-                    else -> "站内登录"
-                },
+                if (yxyLoggedIn) "已在本机登录，点开查看学号、班级等易校园档案"
+                else "查看学号、班级等易校园档案；可站内登录，余额与缴费请用官方 App",
+                value = if (yxyLoggedIn) "已登录" else "站内登录",
                 onClick = { onOpenYxy() },
                 divider = installed,
             )
@@ -225,26 +215,9 @@ private fun CampusServiceHome(
         }
 
         if (!yxyLoggedIn) {
-            SettingsHint("易校园支持站内登录查余额；校趣多、驿点餐、胖乖生活仍在各自的 App / 小程序里登录。")
+            SettingsHint("易校园支持站内登录查看学号 / 班级等档案；余额与缴费需在官方 App 完成。校趣多、驿点餐、胖乖生活仍在各自的 App / 小程序里登录。")
         }
         SettingsHint("易校园由正元智慧 / 云马智慧提供，校趣多由卓智网络提供，驿点餐由新大陆国通星驿提供，胖乖生活由杭州企鹅科技提供，均与学校无关，服务条款以对方为准。")
-    }
-
-    // 提前预热一次余额，让卡片起手就有数字（失败静默，进页再看具体错误）
-    LaunchedEffect(yxyLoggedIn) {
-        if (!yxyLoggedIn) return@LaunchedEffect
-        val token = store.token ?: return@LaunchedEffect
-        if (store.balance >= 0) return@LaunchedEffect
-        scope.launch {
-            runCatching { YxyApi.cardMoney(token, store.deviceId) }
-                .onSuccess { info ->
-                    info.balance?.let {
-                        store.balance = it
-                        store.balanceAt = System.currentTimeMillis()
-                        yxyBalance = it
-                    }
-                }
-        }
     }
 
     if (showYidiancanQr) {

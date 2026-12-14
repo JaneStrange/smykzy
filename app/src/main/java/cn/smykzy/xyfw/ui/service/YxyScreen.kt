@@ -1,9 +1,12 @@
 package cn.smykzy.xyfw.ui.service
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -31,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,17 +64,22 @@ import cn.smykzy.xyfw.ui.theme.InkDark
 import cn.smykzy.xyfw.ui.theme.InkGray
 import cn.smykzy.xyfw.ui.theme.InkMid
 import cn.smykzy.xyfw.ui.theme.appBackground
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
- * 易校园站内页：登录 + 校园卡余额。
+ * 易校园站内页：登录 + 易校园档案（姓名 / 学校 / 学号 / 班级）。
  *
- * 密码登录本身不需要验证码；服务端按 `deviceId` 做设备校验，不认识的设备号一律回
- * `205 设备变更`。官方 App 的设备号存放在其私有目录，第三方 App 无法读取（需 root），
- * 所以站内登录在普通权限下拿不到 token，只能在 205 时引导去官方 App 看余额。
+ * 余额接口（compus 系列）在服务端还有一层 native 签名校验（sign 由加固过的
+ * `libyischool.so` 现算），第三方 App 拿不到，会一直回 `219 鉴权失败`，
+ * 所以这里只做登录与档案展示，余额引导到官方 App 查看。
+ *
+ * 密码登录不需要验证码，但服务端按 `deviceId` 做设备校验，陌生设备一律回
+ * `205 设备变更`，此时自动切到验证码登录；验证过一次后该 deviceId 会被信任，
+ * 之后密码可直登。
  */
 @Composable
 fun YxyScreen(
@@ -87,13 +95,14 @@ fun YxyScreen(
     var showPassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var loggedIn by remember { mutableStateOf(store.loggedIn) }
-    var balance by remember { mutableStateOf(store.balance) }
-    var balanceAt by remember { mutableStateOf(store.balanceAt) }
-    var cardNo by remember { mutableStateOf(store.cardNo) }
     var holder by remember { mutableStateOf(store.holderName) }
     var studentNo by remember { mutableStateOf(store.studentNo) }
     var className by remember { mutableStateOf(store.className) }
+    var schoolName by remember { mutableStateOf(store.schoolName) }
+    var cardNo by remember { mutableStateOf(store.cardNo) }
+    var avatarUrl by remember { mutableStateOf(store.avatar) }
     var error by remember { mutableStateOf<String?>(null) }
+    var toast by remember { mutableStateOf<String?>(null) }
 
     // 验证码登录：密码路会被「205 设备变更」挡住，验证码路能正常进站
     var bySms by remember { mutableStateOf(false) }
@@ -103,64 +112,6 @@ fun YxyScreen(
     var smsCode by remember { mutableStateOf("") }
     var smsSent by remember { mutableStateOf(false) }
     var countdown by remember { mutableStateOf(0) }
-
-    fun refresh(showError: Boolean, retried: Boolean = false) {
-        val token = store.token ?: return
-        scope.launch {
-            busy = true
-            runCatching {
-                YxyApi.cardMoney(
-                    token = token,
-                    deviceId = store.deviceId,
-                    uuToken = store.uuToken,
-                    userId = store.userId,
-                    schoolCode = store.schoolCode,
-                )
-            }
-                .onSuccess {
-                    if (it.balance != null) {
-                        balance = it.balance
-                        store.balance = it.balance
-                        balanceAt = System.currentTimeMillis()
-                        store.balanceAt = balanceAt
-                    }
-                    it.cardNo?.let { v -> cardNo = v; store.cardNo = v }
-                    it.name?.let { v -> holder = v; store.holderName = v }
-                    error = null
-                }
-                .onFailure { e ->
-                    // 查余额的 204 默认给固定文案；但服务端明确说「账号已被登出」时用原话，
-                    // 让用户知道是被顶号，而不是接口不可用
-                    if (showError) error = if (e is YxyApi.ApiException && e.code == 204 && !isSessionLost(e)) {
-                        "服务暂不可用，请使用APP"
-                    } else {
-                        friendly(e)
-                    }
-                    // token 失效就退回登录态，避免一直拿旧 token 打接口
-                    if (e is YxyApi.ApiException && e.code in intArrayOf(401, 403, 203, 206)) {
-                        store.logout(); loggedIn = false
-                    } else if (!retried && e is YxyApi.ApiException && e.code == 204) {
-                        // 会话被顶掉时，用记住的密码静默重登一次再查，省得用户手动退出
-                        val pwd = store.password
-                        val phone = store.mobile
-                        if (!pwd.isNullOrBlank() && phone.length == 11) {
-                            val again = runCatching { YxyApi.login(phone, pwd, store.deviceId) }.getOrNull()
-                            if (again != null) {
-                                store.token = again.token
-                                store.uuToken = again.uuToken
-                                store.userId = again.userId
-                                store.schoolCode = again.schoolCode
-                                loggedIn = true
-                                busy = false
-                                refresh(showError, retried = true)
-                                return@launch
-                            }
-                        }
-                    }
-                }
-            busy = false
-        }
-    }
 
     fun persistSession(session: YxyApi.Session) {
         store.token = session.token
@@ -172,8 +123,30 @@ fun YxyScreen(
         session.name?.let { store.holderName = it; holder = it }
         session.studentNo?.let { store.studentNo = it; studentNo = it }
         session.className?.let { store.className = it; className = it }
-        session.school?.let { store.schoolName = it }
+        session.school?.let { store.schoolName = it; schoolName = it }
+        session.avatar?.let { store.avatar = it; avatarUrl = it }
         loggedIn = true
+    }
+
+    /** 同步资料：用记住的密码静默重登一次，把服务端最新的档案拉回来 */
+    fun syncProfile() {
+        val pwd = store.password
+        val phone = store.mobile
+        if (pwd.isNullOrBlank() || phone.length != 11) {
+            error = "验证码登录不保存密码，退出后重新登录即可更新资料"
+            return
+        }
+        scope.launch {
+            busy = true
+            error = null
+            runCatching { YxyApi.login(phone, pwd, store.deviceId) }
+                .onSuccess { session ->
+                    persistSession(session)
+                    toast = "资料已更新"
+                }
+                .onFailure { e -> error = friendly(e) }
+            busy = false
+        }
     }
 
     fun loadCaptcha() {
@@ -237,10 +210,7 @@ fun YxyScreen(
             busy = true
             error = null
             runCatching { YxyApi.loginByCode(store.deviceId, mobile.trim(), smsCode.trim()) }
-                .onSuccess { session ->
-                    persistSession(session)
-                    refresh(true)
-                }
+                .onSuccess { session -> persistSession(session); toast = "登录成功" }
                 .onFailure { e -> error = friendly(e) }
             busy = false
         }
@@ -271,7 +241,7 @@ fun YxyScreen(
                 .onSuccess { session ->
                     persistSession(session)
                     store.password = password
-                    refresh(true)
+                    toast = "登录成功"
                 }
                 .onFailure { e ->
                     // 205 是设备校验没过：不解释原因，直接切到验证码登录
@@ -284,11 +254,6 @@ fun YxyScreen(
                 }
             busy = false
         }
-    }
-
-    // 已登录时进页面自动刷一次余额（缓存超过 5 分钟或没有缓存）
-    LaunchedEffect(Unit) {
-        if (store.loggedIn && (balance < 0 || System.currentTimeMillis() - balanceAt > 5 * 60_000)) refresh(true)
     }
 
     Column(
@@ -306,41 +271,40 @@ fun YxyScreen(
         }
 
         if (loggedIn) {
-            BalanceCard(balance, balanceAt, cardNo, holder)
-            if (!studentNo.isNullOrBlank() || !className.isNullOrBlank()) {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("易校园档案", fontSize = 12.sp, color = InkGray)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("学号", fontSize = 13.sp, color = InkGray)
-                        Text(studentNo ?: "--", fontSize = 13.sp, color = InkDark)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("班级", fontSize = 13.sp, color = InkGray)
-                        Text(className ?: "--", fontSize = 13.sp, color = InkDark)
-                    }
-                }
+            ProfileCard(
+                name = holder,
+                school = schoolName,
+                studentNo = studentNo,
+                className = className,
+                cardNo = cardNo,
+                mobile = store.mobile,
+                avatarUrl = avatarUrl,
+            )
+
+            Button(
+                onClick = { syncProfile() },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = BrandGreen),
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text("同步资料", fontSize = 15.sp)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = { refresh(true) },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreen),
-                ) {
-                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                    else Text("刷新余额", fontSize = 14.sp)
-                }
-                Button(
-                    onClick = { store.logout(); loggedIn = false; balance = -1.0 },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = CardWhite, contentColor = InkMid),
-                ) { Text("退出登录", fontSize = 14.sp) }
-            }
+            Button(
+                onClick = onOpenApp,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CardWhite, contentColor = InkDark),
+            ) { Text("打开易校园 App 查余额", fontSize = 15.sp) }
+            Button(
+                onClick = { store.logout(); loggedIn = false },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CardWhite, contentColor = InkMid),
+            ) { Text("退出登录", fontSize = 14.sp) }
+
+            toast?.let { SettingsHint(it) }
+            error?.let { SettingsHint(it, error = true) }
+            SettingsHint("校园卡余额需要官方 App 现算的请求签名，本应用无法代查；充值、缴费、挂失同样请在官方 App 内完成。")
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 LoginTab("密码登录", active = !bySms) { bySms = false; error = null }
@@ -385,7 +349,7 @@ fun YxyScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = BrandGreen),
                     ) {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                        else Text("登录并读取校园卡", fontSize = 15.sp)
+                        else Text("登录易校园", fontSize = 15.sp)
                     }
                 } else {
                     Row(
@@ -402,7 +366,7 @@ fun YxyScreen(
                         )
                         val bmp = remember(captchaBytes) {
                             captchaBytes?.let {
-                                runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull()
+                                runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull()
                             }
                         }
                         if (bmp != null) {
@@ -450,17 +414,18 @@ fun YxyScreen(
                         else Text("验证码登录", fontSize = 15.sp)
                     }
                     Text(
-                        "验证码登录不受「一台设备在线」限制，官方易校园开着也能进；" +
+                        "第一次在陌生设备登录会被要求验证码，验证通过后这台设备会被记住；" +
                             "短信里的验证码 10 分钟内有效。",
                         fontSize = 12.sp, color = InkGray,
                     )
                 }
             }
-            SettingsHint("手机号密码只保存在本机（系统级加密），查询时直接请求易校园服务器，不经过任何中转。")
+            toast?.let { SettingsHint(it) }
+            error?.let { SettingsHint(it, error = true) }
+            SettingsHint("手机号密码只保存在本机（系统级加密），登录时直接请求易校园服务器，不经过任何中转。")
         }
 
-        error?.let { SettingsHint(it, error = true) }
-        SettingsHint("易校园由正元智慧 / 云马智慧提供，与学校无关；接口若变更，余额会显示为不可用。")
+        SettingsHint("易校园由正元智慧 / 云马智慧提供，与学校无关；接口若变更，登录会直接失败并提示原因。")
     }
 }
 
@@ -482,40 +447,92 @@ private fun LoginTab(text: String, active: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun BalanceCard(balance: Double, at: Long, cardNo: String?, holder: String?) {
+private fun ProfileCard(
+    name: String?,
+    school: String?,
+    studentNo: String?,
+    className: String?,
+    cardNo: String?,
+    mobile: String,
+    avatarUrl: String?,
+) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardWhite).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("校园卡余额", fontSize = 13.sp, color = InkGray)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("¥", fontSize = 20.sp, color = InkDark, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 6.dp, end = 2.dp))
-            Text(
-                if (balance < 0) "--" else String.format(Locale.CHINA, "%.2f", balance),
-                fontSize = 40.sp, fontWeight = FontWeight.Bold, color = InkDark,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(name, avatarUrl)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    name ?: "已登录",
+                    fontSize = 20.sp, fontWeight = FontWeight.Bold, color = InkDark,
+                )
+                if (!school.isNullOrBlank()) Text(school, fontSize = 12.sp, color = InkGray)
+            }
         }
-        val meta = buildList {
-            holder?.let { add(it) }
-            cardNo?.let { add("卡号 $it") }
-            if (at > 0) add(SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(at)) + " 更新")
-        }
-        if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 12.sp, color = InkMid)
         Spacer(Modifier.height(2.dp))
+        ProfileRow("学号", studentNo)
+        ProfileRow("班级", className)
+        ProfileRow("手机号", maskMobile(mobile))
+        if (!cardNo.isNullOrBlank()) ProfileRow("卡号", cardNo)
     }
 }
 
-/** 204 里真正属于「登录被顶掉」的情形：服务端明确说账号已登出（10011），或消息里带「登出」 */
-private fun isSessionLost(e: YxyApi.ApiException): Boolean =
-    e.serverCode == 10011 || e.message.contains("登出") || e.message.contains("已被登出")
+@Composable
+private fun ProfileRow(label: String, value: String?) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontSize = 13.sp, color = InkGray)
+        Text(value ?: "--", fontSize = 13.sp, color = InkDark)
+    }
+}
+
+/** 头像：优先显示服务端给的小图案，取不到就退化成一个绿色圆底 + 姓氏 */
+@Composable
+private fun Avatar(name: String?, url: String?) {
+    var bmp by remember(url) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(url) {
+        if (url.isNullOrBlank()) return@LaunchedEffect
+        bmp = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                }
+                conn.inputStream.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+        }
+    }
+    Box(
+        Modifier.size(56.dp).clip(CircleShape).background(BrandGreen.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = bmp
+        if (image != null) {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                name?.trim()?.take(1) ?: "易",
+                fontSize = 22.sp, fontWeight = FontWeight.Bold, color = BrandGreen,
+            )
+        }
+    }
+}
+
+private fun maskMobile(mobile: String): String =
+    if (mobile.length == 11) mobile.substring(0, 3) + "****" + mobile.substring(7) else mobile
 
 private fun friendly(e: Throwable): String {
     val api = e as? YxyApi.ApiException
     if (api == null) return "网络请求失败：" + (e.message ?: e.javaClass.simpleName)
     return when (api.code) {
         205 -> api.message.ifBlank { "设备校验未通过，请改用验证码登录。" }
-        204 -> api.message.ifBlank { "服务暂不可用，请使用APP" }
+        204 -> api.message.ifBlank { "登录已过期，请重新登录。" }
         -1, -2, -3 -> api.message
         else -> if (api.message.isBlank()) "易校园返回错误码 ${api.code}" else api.message
     }

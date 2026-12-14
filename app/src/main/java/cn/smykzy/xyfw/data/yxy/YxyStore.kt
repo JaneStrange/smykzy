@@ -98,21 +98,18 @@ class YxyStore(context: Context) {
             if (value.isNullOrBlank()) remove(KEY_SCHOOL) else putString(KEY_SCHOOL, value)
         }.apply() }
 
-    var balance: Double
-        get() = prefs.getFloat(KEY_BALANCE, Float.NaN).let { if (it.isNaN()) -1.0 else it.toDouble() }
-        set(value) = prefs.edit().putFloat(KEY_BALANCE, value.toFloat()).apply()
-
-    var balanceAt: Long
-        get() = prefs.getLong(KEY_BALANCE_AT, 0L)
-        set(value) = prefs.edit().putLong(KEY_BALANCE_AT, value).apply()
+    /** 头像地址，服务端给的是固定几只小动物图案 */
+    var avatar: String?
+        get() = prefs.getString(KEY_AVATAR, null)
+        set(value) { prefs.edit().apply {
+            if (value.isNullOrBlank()) remove(KEY_AVATAR) else putString(KEY_AVATAR, value)
+        }.apply() }
 
     val loggedIn: Boolean get() = !token.isNullOrBlank()
 
-    /** 退出登录：只清 token 与缓存余额，手机号密码留着方便再登 */
+    /** 退出登录：只清 token，手机号密码留着方便再登 */
     fun logout() = prefs.edit()
         .remove(KEY_TOKEN)
-        .remove(KEY_BALANCE)
-        .remove(KEY_BALANCE_AT)
         .apply()
 
     private companion object {
@@ -128,7 +125,6 @@ class YxyStore(context: Context) {
         const val KEY_STUDENT_NO = "student_no"
         const val KEY_CLASS = "class_name"
         const val KEY_SCHOOL = "school_name"
-        const val KEY_BALANCE = "balance"
-        const val KEY_BALANCE_AT = "balance_at"
+        const val KEY_AVATAR = "avatar"
     }
 }

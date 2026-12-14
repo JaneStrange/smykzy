@@ -5,7 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.FormBody
@@ -57,14 +56,9 @@ object YxyApi {
         val studentNo: String? = null,
         val className: String? = null,
         val bindCard: Boolean? = null,
+        /** 头像地址（服务端返回的是固定几只小动物图案） */
+        val avatar: String? = null,
         val raw: String = "",
-    )
-
-    data class CardInfo(
-        val balance: Double?,
-        val cardNo: String?,
-        val name: String?,
-        val raw: String,
     )
 
     // ---------------------------------------------------------------- 登录
@@ -171,6 +165,7 @@ object YxyApi {
             className = data?.let { findString(it, "userClass", "className") },
             bindCard = data?.let { runCatching { it["bindCardStatus"]?.jsonPrimitive?.content?.toInt() }.getOrNull() }
                 ?.let { it > 0 },
+            avatar = data?.let { findString(it, "headImg", "headImgUrl", "avatar", "portrait") },
             raw = raw,
         )
     }
@@ -184,97 +179,6 @@ object YxyApi {
         val key = (root["data"] as? JsonObject)?.let { findString(it, "publicKey", "key", "rsaPublicKey") }
             ?: throw ApiException(-3, "取不到登录公钥")
         return key
-    }
-
-    // ---------------------------------------------------------------- 校园卡
-
-    /**
-     * 余额。
-     *
-     * 关键：compus 前缀的接口要在 **form body** 里带 `token`，并且同时带 `id`(用户 id)、
-     * `schoolCode`、`platform=YUNMA_APP`，少一个都会被当成未登录（10010 登录已过期）。
-     * 放在 header / query 里它一律不认 —— 这是从 2.0.1 版前端 app.js 的 webCall2() 里读出来的。
-     * 10011「账号已被登出」说明身份已经被识别，只是 token 失效，重登即可。
-     */
-    suspend fun cardMoney(
-        token: String,
-        deviceId: String,
-        uuToken: String? = null,
-        userId: String? = null,
-        schoolCode: String? = null,
-    ): CardInfo = withContext(Dispatchers.IO) {
-        val creds = buildList {
-            add("token" to token)
-            if (!uuToken.isNullOrBlank()) add("uuToken" to uuToken)
-        }
-        val trail = StringBuilder()
-        var serverMessage = ""
-        var serverCode = 0
-        for ((label, cred) in creds) {
-            val root = runCatching { parse(cardMoneyRaw(cred, deviceId, userId, schoolCode)) }.getOrNull()
-                ?: continue
-            val code = int(root, "statusCode")
-            if (code == 0 || code == 200) {
-                // 这个接口的 data 直接就是余额数字（旧版前端：var r = data.data ? data.data : 0.00），
-                // 不是对象，所以两种形态都要认。
-                val node = root["data"]
-                val balance = when (node) {
-                    is JsonPrimitive -> node.content.toDoubleOrNull()
-                    is JsonObject -> findMoney(node)
-                    else -> null
-                }
-                val obj = node as? JsonObject
-                return@withContext CardInfo(
-                    balance = balance,
-                    cardNo = obj?.let { findString(it, "cardNo", "cardNum", "cardNumber", "cardId") },
-                    name = obj?.let { findString(it, "name", "userName", "realName") },
-                    raw = root.toString(),
-                )
-            }
-            val message = string(root, "message").orEmpty()
-            if (message.isNotBlank()) serverMessage = message
-            if (serverCode == 0) serverCode = code
-            if (trail.isNotEmpty()) trail.append(" · ")
-            trail.append(label).append('=').append(code).append('(')
-                .append(message).append(')')
-        }
-        // 界面只显示服务端原话（如「您的账号已被登出，请重新登录」），探测明细只进日志
-        val detail = trail.toString()
-        val idInfo = "id=" + (userId ?: "空") + " school=" + (schoolCode ?: "空") +
-            " token=" + token.take(8) + "…(" + token.length + ")"
-        android.util.Log.d("YxyApi", "cardMoney 失败：$detail｜$idInfo")
-        throw ApiException(204, serverMessage.ifBlank { "登录已过期，请重新登录" }, serverCode)
-    }
-
-    private fun cardMoneyRaw(
-        token: String,
-        deviceId: String,
-        userId: String?,
-        schoolCode: String?,
-    ): String {
-        val body = FormBody.Builder()
-            .add("token", token)
-            .add("deviceId", deviceId)
-            .add("appVersion", APP_VERSION)
-            .add("platform", "YUNMA_APP")
-            .add("testAccount", "1")
-            .apply {
-                if (!userId.isNullOrBlank()) add("id", userId)
-                if (!schoolCode.isNullOrBlank()) add("schoolCode", schoolCode)
-            }
-            .build()
-        return post("/compus/user/getCardMoney", body)
-    }
-
-    suspend fun userInfo(token: String, deviceId: String): JsonObject? = withContext(Dispatchers.IO) {
-        runCatching {
-            val body = FormBody.Builder()
-                .add("deviceId", deviceId)
-                .add("appVersion", APP_VERSION)
-                .build()
-            val root = parse(post("/compus/user/getUserById", body, token))
-            root["data"] as? JsonObject
-        }.getOrNull()
     }
 
     // ---------------------------------------------------------------- 底层
@@ -319,25 +223,6 @@ object YxyApi {
         for (k in keys) {
             val v = string(o, k)
             if (!v.isNullOrBlank()) return v
-        }
-        return null
-    }
-
-    private fun findMoney(o: JsonObject): Double? {
-        val preferred = listOf(
-            "cardMoney", "cardBalance", "balance", "money", "surplusMoney",
-            "remainMoney", "accountBalance", "availableMoney", "yue",
-        )
-        for (k in preferred) {
-            val v = runCatching { o[k]?.jsonPrimitive?.content?.toDoubleOrNull() }.getOrNull()
-            if (v != null) return v
-        }
-        for ((k, v) in o) {
-            val prim = v as? JsonPrimitive ?: continue
-            if (prim.isString) continue
-            val lower = k.lowercase()
-            if (!lower.contains("money") && !lower.contains("balance")) continue
-            prim.content.toDoubleOrNull()?.let { return it }
         }
         return null
     }

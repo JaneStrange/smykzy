@@ -33,3 +33,5 @@ __pycache__/
 release/
 out/
 
+# 含个人账号与登录凭证的联调记录，不入库
+docs/yixiaoyuan-api.md
